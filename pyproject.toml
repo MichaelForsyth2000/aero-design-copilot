@@ -19,7 +19,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=9"]
+app = ["fastapi", "uvicorn"]
+dev = ["pytest>=9", "httpx"]
 ml = ["torch"]
 
 [tool.setuptools.packages.find]

@@ -4,7 +4,7 @@ Positions match the simulations: metres, nose at x = -length, tail at x = 0,
 floor of the car 5 cm above the road, z upwards.
 """
 
-from dataclasses import astuple, dataclass
+from dataclasses import astuple, dataclass, fields
 
 import numpy as np
 
@@ -35,6 +35,9 @@ class CarShape:
     @property
     def slant_angle(self):
         return np.degrees(np.arctan2(self.slant_height, self.slant_length))
+
+
+SIZES = [field.name for field in fields(CarShape)]
 
 
 def build_mesh(shape, nose_steps=16, body_steps=24, side_steps=12):

@@ -18,11 +18,9 @@ import numpy as np
 from huggingface_hub import hf_hub_download
 from huggingface_hub.utils import disable_progress_bars
 
-from aero_copilot.cars import POINTS, RAW, load_cars
+from aero_copilot.cars import POINTS, RAW, REPO, VERSION, load_cars
 from aero_copilot.surface import drag_and_lift, read_surface, sample_points
 
-REPO = "neashton/ahmedml"
-VERSION = "02688c727cdb8dc8678e28abc6bbbb7e93c5fa15"  # so everyone gets the same files
 TABLES = ["force_mom_all.csv", "geo_parameters_all.csv", "splits/manifest.json"]
 POINTS_PER_CAR = 32_768
 

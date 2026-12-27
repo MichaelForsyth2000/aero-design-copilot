@@ -6,6 +6,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+REPO = "neashton/ahmedml"
+VERSION = "02688c727cdb8dc8678e28abc6bbbb7e93c5fa15"  # so everyone gets the same files
+
 RAW = Path("data/raw/ahmedml")
 POINTS = Path("data/processed/cars")
 
