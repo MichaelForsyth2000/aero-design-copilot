@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aero-copilot"
+version = "0.1.0"
+description = "Predicts airflow over cars and wings and searches for lower-drag designs"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+    "numpy",
+    "pandas",
+    "matplotlib",
+    "scikit-learn",
+    "vtk",
+    "huggingface_hub",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=9"]
+ml = ["torch"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
