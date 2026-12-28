@@ -1,15 +1,18 @@
 import { Grid, OrbitControls } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
-import { BufferAttribute, BufferGeometry, type EventDispatcher, type Vector3 } from 'three'
+import {
+  BufferAttribute, BufferGeometry, Color, SRGBColorSpace, type EventDispatcher, type Vector3,
+} from 'three'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Airflow } from './airflow'
 import { AirflowSlice } from './AirflowSlice'
 import type { Prediction } from './api'
+import { pressureColour } from './pressure'
 
 const UPRIGHT: [number, number, number] = [-Math.PI / 2, 0, 0]
 
-function CarBody({ prediction }: { prediction: Prediction }) {
+function CarBody({ prediction, plain }: { prediction: Prediction; plain: boolean }) {
   const shape = useMemo(() => {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(prediction.vertices), 3))
@@ -17,14 +20,31 @@ function CarBody({ prediction }: { prediction: Prediction }) {
     // Smooth over the rounded nose, but keep the real edges sharp
     const smooth = toCreasedNormals(geometry, Math.PI / 7)
     geometry.dispose()
+    if (prediction.pressure) {
+      // The smoothed shape keeps the triangle order, so corner i still matches pressure i
+      const colours = new Float32Array(prediction.pressure.length * 3)
+      const colour = new Color()
+      prediction.pressure.forEach((pressure, i) => {
+        const [red, green, blue] = pressureColour(pressure)
+        colour.setRGB(red / 255, green / 255, blue / 255, SRGBColorSpace).toArray(colours, i * 3)
+      })
+      smooth.setAttribute('color', new BufferAttribute(colours, 3))
+    }
     return smooth
   }, [prediction])
   useEffect(() => () => shape.dispose(), [shape])
+  const coloured = !plain && prediction.pressure !== null
 
   return (
     // The simulations have z pointing up and three.js has y, so tip the car over
     <mesh geometry={shape} rotation={UPRIGHT} castShadow>
-      <meshStandardMaterial color="#b9c4d0" roughness={0.42} metalness={0.15} />
+      <meshStandardMaterial
+        key={String(coloured)}
+        vertexColors={coloured}
+        color={coloured ? '#ffffff' : '#b9c4d0'}
+        roughness={coloured ? 0.8 : 0.42}
+        metalness={coloured ? 0 : 0.15}
+      />
     </mesh>
   )
 }
@@ -62,7 +82,8 @@ export function CarView({ prediction, air }: Props) {
         <directionalLight position={[-2, 2, 4]} intensity={1.6} />
         {/* The tail is at 0, so move the car along by half its length to centre it */}
         <group position={[-prediction.vertices[0] / 2, 0, 0]}>
-          <CarBody prediction={prediction} />
+          {/* Blue means slow air on the slice, so the car goes plain while that is showing */}
+          <CarBody prediction={prediction} plain={air !== undefined} />
           {air && <AirflowSlice air={air} />}
         </group>
         <mesh rotation={UPRIGHT} position={[0, 0.001, 0]} receiveShadow>

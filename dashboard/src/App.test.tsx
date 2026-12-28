@@ -4,11 +4,13 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { SIZES, type Sizes } from './api'
 import { App } from './App'
 import { nearest } from './nearest'
+import { pressureColour } from './pressure'
 
 const sizes = Object.fromEntries(SIZES.map((size) => [size, 200])) as Sizes
 const start = {
   limits: Object.fromEntries(SIZES.map((size) => [size, { min: 100, max: 300, median: 200 }])),
   typical_error: { cd: 0.01, cl: 0.034 },
+  pressure_error: 0.12,
   airflow_grid: { left: -1, right: 1, columns: 3, bottom: 0, top: 1, rows: 2 },
   cars: [
     { run: 7, ...sizes, slant_angle: 20, cd: 0.25, cl: -0.1 },
@@ -29,6 +31,7 @@ const server = vi.fn(async (path: string, options?: RequestInit) => {
   }
   return Response.json({
     cd: asked.width / 1000, cl: 0, slant_angle: 30, closest_car: 7, vertices: [], triangles: [],
+    pressure: [0.5],
   })
 })
 
@@ -85,6 +88,20 @@ test('smoke follows the wind and stops at the edge', () => {
   expect(path[path.length - 1][0]).toBeLessThan(1)
   const streaks = buildStreaks(air, 5)
   expect(streaks.position.length).toBe(streaks.age.length * 3)
+})
+
+test('the pressure key says how accurate it is and makes way for the airflow', async () => {
+  open()
+  await screen.findByText(/typically off by 12%/)
+  fireEvent.click(screen.getByText('Show airflow of car 7'))
+  await screen.findByText(/^Average airflow/)
+  expect(screen.queryByText(/typically off by 12%/)).toBeNull()
+})
+
+test('suction is blue, push is orange, and both stop at full strength', () => {
+  expect(pressureColour(-1)).toEqual([37, 125, 224])
+  expect(pressureColour(-3)).toEqual(pressureColour(-1))
+  expect(pressureColour(1)).toEqual([244, 114, 48])
 })
 
 test('the pointer finds the closest dot, but only within reach', () => {

@@ -62,6 +62,19 @@ def load_surfaces(runs, table, device):
     return Cars(*(torch.tensor(np.asarray(part), device=device) for part in [points, fields, forces]))
 
 
+def corners_of(vertices, triangles):
+    """Turn a triangle mesh into network input: every triangle's corners, and their weights."""
+    corners = vertices[triangles]
+    cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    size = np.linalg.norm(cross, axis=1, keepdims=True)
+    points = np.concatenate([corners, np.repeat((cross / size)[:, None], 3, axis=1)], axis=2)
+    weight = np.repeat(size / size.mean(), 3, axis=0)
+    return (
+        torch.tensor(points.reshape(1, -1, 6), dtype=torch.float32),
+        torch.tensor(weight[None], dtype=torch.float32),
+    )
+
+
 class Predictor:
     """A network together with the scales it was trained with."""
 
@@ -69,10 +82,10 @@ class Predictor:
         self.network, self.scales = network, scales
 
     @torch.no_grad()
-    def __call__(self, points):
+    def __call__(self, points, weight=None):
         """Airflow at every point and forces, in real units, for cars shaped (cars, points, 6)."""
         self.network.eval()
-        fields, forces = self.network(self.scales["points"].shrink(points))
+        fields, forces = self.network(self.scales["points"].shrink(points), weight)
         return self.scales["fields"].restore(fields), self.scales["forces"].restore(forces)
 
     def save(self, path):

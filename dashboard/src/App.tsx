@@ -119,8 +119,20 @@ export function App({ view: View }: Props) {
             {shownAir && (
               <>
                 <p>Average airflow through the middle of car {shownAir.run}, from its simulation</p>
-                <p className="speeds">Still air <span /> Full speed</p>
+                <p className="scale speeds">Still air <span /> Full speed</p>
               </>
+            )}
+          </div>
+        )}
+        {prediction?.pressure && !shownAir && (
+          <div className="pressure">
+            <p>Air pressure on the car, predicted by the 3D network</p>
+            <p className="scale">Suction <span /> Push</p>
+            {start.pressure_error !== null && (
+              <p>
+                On random cars it had not seen, it was typically off by{' '}
+                {(start.pressure_error * 100).toFixed(0)}%.
+              </p>
             )}
           </div>
         )}

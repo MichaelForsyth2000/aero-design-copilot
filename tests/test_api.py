@@ -63,3 +63,15 @@ def test_failed_airflow_download_gets_a_clear_message(client, monkeypatch):
     reply = client.get("/api/airflow/7")
     assert reply.status_code == 502
     assert "download" in reply.json()["detail"]
+
+
+def test_pressure_is_sent_once_the_network_is_trained(client, cars):
+    sizes = cars.loc[7, SIZES].to_dict()
+    assert client.post("/api/predict", json=sizes).json()["pressure"] is None
+
+    def network(vertices, triangles):
+        return vertices[triangles].reshape(-1, 3)[:, 2]  # pretend pressure is the height
+
+    reply = TestClient(make_app(cars, network)).post("/api/predict", json=sizes).json()
+    assert len(reply["pressure"]) == len(reply["triangles"])
+    assert max(reply["pressure"]) == pytest.approx(0.05 + sizes["height"] / 1000, abs=0.001)

@@ -1,7 +1,9 @@
 import numpy as np
 import pytest
 
-from aero_copilot.shape import CarShape, build_mesh, distance_to_surface, sample_mesh
+from aero_copilot.shape import (
+    CarShape, blend_corners, build_mesh, distance_to_surface, sample_mesh,
+)
 
 CAR = CarShape(1000, 280, 400, 200, 160, 120)
 
@@ -53,3 +55,19 @@ def test_rear_slope_angle():
 def test_impossible_cars_are_refused(sizes):
     with pytest.raises(ValueError):
         CarShape(*sizes)
+
+
+def test_blending_smooths_the_nose_but_keeps_sharp_edges():
+    vertices, triangles = build_mesh(CAR)
+    corners = vertices[triangles]
+    normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    backwards = np.repeat(normal[:, 0] / np.linalg.norm(normal, axis=1), 3)
+    blended = blend_corners(backwards, vertices, triangles)
+    tail = backwards > 0.999
+    np.testing.assert_allclose(blended[tail], 1)  # the tail meets the sides at a sharp edge
+    place = triangles.ravel()
+    nose_top = (np.abs(normal[:, 1]) < 1e-12) & (normal[:, 2] > 0) & (normal[:, 0] < 0)
+    rows = np.repeat(nose_top, 3)
+    before = max(np.ptp(backwards[rows & (place == v)]) for v in set(place[rows]))
+    after = max(np.ptp(blended[rows & (place == v)]) for v in set(place[rows]))
+    assert after < before / 3

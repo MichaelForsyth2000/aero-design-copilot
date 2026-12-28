@@ -25,12 +25,13 @@ class GroupAttention(nn.Module):
         self.swap = nn.Linear(width // heads, 3 * (width // heads), bias=False)
         self.out = nn.Linear(width, width)
 
-    def forward(self, points):
+    def forward(self, points, weight):
         batch, count, width = points.shape
         split = self.value(points).view(batch, count, self.heads, -1).transpose(1, 2)
         share = self.join(split).softmax(dim=-1)  # how much each point belongs to each group
-        size = share.sum(dim=2).unsqueeze(-1)
-        groups = share.transpose(2, 3) @ split / (size + 1e-5)
+        given = share if weight is None else share * weight[:, None]
+        size = given.sum(dim=2).unsqueeze(-1)
+        groups = given.transpose(2, 3) @ split / (size + 1e-5)
         query, key, value = self.swap(groups).chunk(3, dim=-1)
         groups = nn.functional.scaled_dot_product_attention(query, key, value)
         return self.out((share @ groups).transpose(1, 2).reshape(batch, count, width))
@@ -44,8 +45,8 @@ class Block(nn.Module):
         self.before_mix = nn.LayerNorm(width)
         self.mix = nn.Sequential(nn.Linear(width, 2 * width), nn.GELU(), nn.Linear(2 * width, width))
 
-    def forward(self, points):
-        points = points + self.attention(self.before_attention(points))
+    def forward(self, points, weight):
+        points = points + self.attention(self.before_attention(points), weight)
         return points + self.mix(self.before_mix(points))
 
 
@@ -53,6 +54,8 @@ class SurfaceNetwork(nn.Module):
     """Surface points in (position and outward direction), airflow and forces out.
 
     Returns the pressure and friction at every point, and one drag and lift per car.
+    If the points are not spread evenly, give each one a weight for the area it stands for
+    (cars, points, 1), with an average of 1.
     """
 
     def __init__(self, width=128, blocks=5, heads=4, groups=32):
@@ -64,8 +67,9 @@ class SurfaceNetwork(nn.Module):
             nn.LayerNorm(width), nn.Linear(width, width), nn.GELU(), nn.Linear(width, 2)
         )
 
-    def forward(self, points):
+    def forward(self, points, weight=None):
         points = self.enter(points)
         for block in self.blocks:
-            points = block(points)
-        return self.fields(points), self.forces(points.mean(dim=1))
+            points = block(points, weight)
+        whole = points if weight is None else points * weight
+        return self.fields(points), self.forces(whole.mean(dim=1))

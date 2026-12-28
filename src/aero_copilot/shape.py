@@ -7,6 +7,7 @@ floor of the car 5 cm above the road, z upwards.
 from dataclasses import astuple, dataclass, fields
 
 import numpy as np
+from scipy.sparse import csr_array
 
 GROUND_GAP = 0.05
 
@@ -95,6 +96,23 @@ def build_mesh(shape, nose_steps=16, body_steps=24, side_steps=12):
         fan = np.stack([np.full(around, middle), ring, slice_start * around + after], axis=1)
         triangles.append(fan[:, order])
     return vertices, np.concatenate(triangles)
+
+
+def blend_corners(values, vertices, triangles, sharp=30):
+    """Smooth one value per triangle corner across gentle bends, but not across sharp edges.
+
+    Corners at the same place share their average, unless their triangles point more than
+    `sharp` degrees apart.
+    """
+    a, b, c = (vertices[triangles[:, k]] for k in range(3))
+    normal = np.cross(b - a, c - a)
+    normal = np.repeat(normal / np.linalg.norm(normal, axis=1, keepdims=True), 3, axis=0)
+    corner = np.arange(triangles.size)
+    touches = csr_array((np.ones(triangles.size), (corner, triangles.ravel())))
+    here, other = (touches @ touches.T).nonzero()  # every pair of corners at the same place
+    gentle = (normal[here] * normal[other]).sum(axis=1) > np.cos(np.radians(sharp))
+    here, other = here[gentle], other[gentle]
+    return np.bincount(here, values[other]) / np.bincount(here)
 
 
 def sample_mesh(vertices, triangles, count, rng):

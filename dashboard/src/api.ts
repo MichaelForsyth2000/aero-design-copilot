@@ -22,6 +22,7 @@ export type AirflowGrid = {
 export type Start = {
   limits: Record<Size, { min: number; max: number; median: number }>
   typical_error: { cd: number; cl: number } | null
+  pressure_error: number | null
   airflow_grid: AirflowGrid
   cars: Car[]
 }
@@ -33,6 +34,7 @@ export type Prediction = {
   closest_car: number
   vertices: number[]
   triangles: number[]
+  pressure: number[] | null // one per triangle corner, once the 3D network is trained
 }
 
 const SILENT = 'the prediction server is not answering'

@@ -15,11 +15,13 @@ from pydantic import BaseModel
 
 from aero_copilot.airflow import X, Z, load_airflow
 from aero_copilot.cars import load_cars
-from aero_copilot.shape import SIZES, CarShape, build_mesh
+from aero_copilot.shape import SIZES, CarShape, blend_corners, build_mesh
 from aero_copilot.simple_models import MEASUREMENTS, fit, make_models
 
 MODEL = "Smooth curve"  # the best simple model in step 3
 ERRORS = Path("results/simple_models.csv")
+NETWORK = Path("models/network_full.pt")
+NETWORK_ERRORS = Path("results/network.csv")
 PAGE = Path("dashboard/dist")
 
 
@@ -51,9 +53,35 @@ def typical_errors():
     return dict(zip(table["predicts"], table["typical_error"]))
 
 
-def make_app(cars=None):
+def load_network():
+    """The trained 3D network as a function from a mesh to pressures, or None before training."""
+    if not NETWORK.exists():
+        return None
+    try:
+        from aero_copilot.training import Predictor, corners_of
+    except ImportError:  # PyTorch is optional
+        return None
+    # The processor is quick enough for one car, and copes with several requests at once
+    predictor = Predictor.load(NETWORK, "cpu")
+
+    def pressure(vertices, triangles):
+        fields, _ = predictor(*corners_of(vertices, triangles))
+        return blend_corners(fields[0, :, 0].numpy(), vertices, triangles)
+
+    return pressure
+
+
+def pressure_error():
+    """The network's typical pressure error on random cars, as a fraction."""
+    if not NETWORK_ERRORS.exists():
+        return None
+    errors = pd.read_csv(NETWORK_ERRORS).query("test == 'Random cars'")["pressure_error"]
+    return float(errors.iloc[0]) if len(errors) else None
+
+
+def make_app(cars=None, network=None):
     if cars is None:
-        cars = load_cars()
+        cars, network = load_cars(), load_network()
     cars = cars.dropna()  # car 500 has no published shape
     models = {target: fit(make_models()[MODEL], cars, target) for target in ["cd", "cl"]}
     limits = cars[SIZES].agg(["min", "max", "median"])
@@ -68,6 +96,7 @@ def make_app(cars=None):
         return {
             "limits": {size: limits[size].round().to_dict() for size in SIZES},
             "typical_error": typical_errors(),
+            "pressure_error": pressure_error(),
             "airflow_grid": {
                 "left": X[0], "right": X[-1], "columns": len(X),
                 "bottom": Z[0], "top": Z[-1], "rows": len(Z),
@@ -92,6 +121,8 @@ def make_app(cars=None):
             "closest_car": int(gaps.idxmin()),
             "vertices": vertices.round(5).ravel().tolist(),
             "triangles": triangles.ravel().tolist(),
+            # One number per triangle corner, so colours can change sharply at an edge
+            "pressure": network(vertices, triangles).round(3).tolist() if network else None,
         }
 
     @app.get("/api/airflow/{run}")

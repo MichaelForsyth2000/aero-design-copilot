@@ -1,0 +1,9 @@
+test,predicts,model,cars,typical_error,bias,r2,ranking,pressure_error
+Random cars,cd,3D network,50,0.0102,0.0037,0.8572,0.9396,0.0487
+Random cars,cl,3D network,50,0.032,0.0132,0.8549,0.9583,0.0487
+Unusual shapes,cd,3D network,100,0.0159,-0.0075,0.834,0.9432,0.0525
+Unusual shapes,cl,3D network,100,0.041,-0.0127,0.9022,0.9452,0.0525
+Highest-drag cars,cd,3D network,100,0.0615,-0.0615,-3.4238,-0.3607,0.1175
+Highest-drag cars,cl,3D network,100,0.152,-0.1154,0.3521,0.7752,0.1175
+Lowest-drag cars,cd,3D network,100,0.0265,0.0264,-3.6562,0.001,0.061
+Lowest-drag cars,cl,3D network,100,0.0541,0.0492,0.4406,0.8993,0.061

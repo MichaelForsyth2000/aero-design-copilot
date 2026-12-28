@@ -3,7 +3,10 @@ import pytest
 torch = pytest.importorskip("torch")  # skipped where the optional ml packages are not installed
 
 from aero_copilot.network import SurfaceNetwork  # noqa: E402
-from aero_copilot.training import Cars, Predictor, Scale, field_error, train  # noqa: E402
+from aero_copilot.shape import CarShape, build_mesh  # noqa: E402
+from aero_copilot.training import (  # noqa: E402
+    Cars, Predictor, Scale, corners_of, field_error, train,
+)
 
 
 @pytest.fixture
@@ -49,3 +52,24 @@ def test_scale_can_be_undone():
     values = torch.randn(5, 7, 3) * 40 + 9
     scale = Scale.of(values)
     torch.testing.assert_close(scale.restore(scale.shrink(values)), values, atol=1e-4, rtol=1e-4)
+
+
+def test_weights_stand_in_for_repeated_points():
+    network = SurfaceNetwork().eval()
+    points = torch.randn(1, 30, 6)
+    twice = torch.cat([points, points[:, :10]], dim=1)  # the first ten points appear twice
+    weight = torch.ones(1, 30, 1)
+    weight[:, :10] = 2
+    fields, forces = network(points, weight * 30 / 40)
+    fields_twice, forces_twice = network(twice)
+    torch.testing.assert_close(fields, fields_twice[:, :30], atol=1e-4, rtol=1e-3)
+    torch.testing.assert_close(forces, forces_twice, atol=1e-4, rtol=1e-3)
+
+
+def test_mesh_corners_carry_the_right_area():
+    points, weight = corners_of(*build_mesh(CarShape(1000, 280, 400, 200, 160, 120)))
+    assert weight.mean() == pytest.approx(1)
+    facing_back = points[0, :, 3] > 0.999
+    tail_share = weight[0, facing_back].sum() / weight.sum()
+    shell = 2 * 1.0 * 0.4 + 2 * 1.0 * 0.28 + 2 * 0.4 * 0.28  # a plain box, slightly too big
+    assert tail_share == pytest.approx(0.4 * 0.16 / shell, rel=0.15)
