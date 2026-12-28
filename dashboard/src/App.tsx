@@ -1,7 +1,7 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import type { Airflow } from './airflow'
-import { getAirflow, getPrediction, getStart, pickSizes, sendFile, SIZES } from './api'
-import type { Car, Drawing, Placing, Prediction, Size, Sizes, Start, Upload } from './api'
+import { getAirflow, getImprovement, getPrediction, getStart, pickSizes, sendFile, SIZES } from './api'
+import type { Car, Drawing, Improvement, Placing, Prediction, Size, Sizes, Start, Upload } from './api'
 import { ExploreChart } from './ExploreChart'
 import { GuessResults, Results } from './Results'
 import { Sliders } from './Sliders'
@@ -68,6 +68,29 @@ export function App({ view: View }: Props) {
     return () => request.abort()
   }, [airCar, start])
 
+  // The design to improve while the search runs, then what it found
+  const [improving, setImproving] = useState<Sizes>()
+  const [improvement, setImprovement] = useState<Improvement>()
+  const [searchProblem, setSearchProblem] = useState<string>()
+
+  useEffect(() => {
+    if (!improving) return
+    const request = new AbortController()
+    getImprovement(improving, request.signal)
+      .then((reply) => {
+        if (request.signal.aborted) return
+        setSizes(reply.sizes)
+        setImprovement(reply)
+        setImproving(undefined)
+      })
+      .catch((error) => {
+        if (request.signal.aborted) return
+        setSearchProblem(message(error))
+        setImproving(undefined)
+      })
+    return () => request.abort()
+  }, [improving])
+
   useEffect(() => {
     if (!asked) return
     const request = new AbortController()
@@ -103,23 +126,27 @@ export function App({ view: View }: Props) {
     )
   }
 
-  const removeFile = () => {
+  /** Forget everything that was about the previous shape. */
+  const startAfresh = () => {
+    setImproving(undefined)
+    setImprovement(undefined)
+    setSearchProblem(undefined)
     setAsked(undefined)
     setUpload(undefined)
     setFileProblem(undefined)
   }
   const change = (size: Size, value: number) => {
-    removeFile()
+    startAfresh()
     setSizes({ ...sizes, [size]: value })
     setAirCar(undefined)
   }
   const load = (car: Car) => {
-    removeFile()
+    startAfresh()
     setSizes(pickSizes(car))
     if (airCar) setAirCar(car)
   }
   const showAir = () => {
-    removeFile()
+    startAfresh()
     const car = start.cars.find((car) => car.run === prediction?.closest_car)!
     setSizes(pickSizes(car))
     setAirCar(car)
@@ -139,23 +166,32 @@ export function App({ view: View }: Props) {
         sizes={sizes}
         slantAngle={prediction?.slant_angle}
         onChange={change}
+        improving={improving !== undefined}
+        improvement={improvement}
+        problem={searchProblem}
+        onImprove={() => {
+          startAfresh()
+          setAirCar(undefined)
+          setImproving(sizes)
+        }}
         onReset={() => {
-          removeFile()
+          startAfresh()
           setSizes(middle(start))
           setAirCar(undefined)
         }}
       >
         <YourFile
+          sizes={sizes}
           name={asked?.file.name}
           upload={upload}
           loading={asked !== undefined && asked !== answered}
           problem={fileProblem}
           onChoose={(file) => {
-            removeFile()
+            startAfresh()
             setAsked({ file })
           }}
           onPlace={(placing) => asked && setAsked({ ...asked, placing })}
-          onRemove={removeFile}
+          onRemove={startAfresh}
         />
       </Sliders>
       <section className="view" aria-label="3D view">

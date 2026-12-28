@@ -25,6 +25,11 @@ const server = vi.fn(async (path: string, options?: RequestInit) => {
   if (path === '/api/airflow/8') {
     return Response.json({ detail: 'its slice could not be downloaded' }, { status: 502 })
   }
+  if (path === '/api/improve') {
+    const start = JSON.parse(String(options?.body)) as Sizes
+    if (start.length > 290) return Response.json({ detail: 'something broke' }, { status: 500 })
+    return Response.json({ sizes: { ...start, width: 150 }, before: 0.2, after: 0.15 })
+  }
   if (path.startsWith('/api/upload')) {
     const query = new URL(path, 'http://test').searchParams
     if (query.get('name') === 'notes.stl') {
@@ -170,4 +175,24 @@ test('a file that cannot be read says why', async () => {
   await screen.findByText('0.200')
   choose('notes.stl')
   expect((await screen.findByRole('alert')).textContent).toContain('no solid shape')
+})
+
+test('the search moves the sliders and says what it saved', async () => {
+  open()
+  await screen.findByText('0.200')
+  fireEvent.click(screen.getByText('Find lower drag'))
+  await screen.findByText(/from 0.200 to 0.150 \(25% less\)/)
+  await screen.findByText('0.150')
+  expect(screen.getByText('STEP').getAttribute('href')).toContain('width=150')
+  fireEvent.change(screen.getByLabelText(/^Width/), { target: { value: '260' } })
+  expect(screen.queryByText(/25% less/)).toBeNull()
+})
+
+test('a search that fails says so', async () => {
+  open()
+  await screen.findByText('0.200')
+  fireEvent.change(screen.getByLabelText(/^Length/), { target: { value: '295' } })
+  fireEvent.click(screen.getByText('Find lower drag'))
+  expect((await screen.findByRole('alert')).textContent).toContain('something broke')
+  screen.getByText('Find lower drag')
 })

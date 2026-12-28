@@ -73,6 +73,22 @@ export async function getPrediction(sizes: Sizes, signal: AbortSignal): Promise<
   return reply.json()
 }
 
+/** The lowest-drag shape found, with the predicted drag before and after. */
+export type Improvement = { sizes: Sizes; before: number; after: number }
+
+export async function getImprovement(sizes: Sizes, signal: AbortSignal): Promise<Improvement> {
+  const reply = await ask('/api/improve', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(sizes),
+    signal,
+  })
+  return reply.json()
+}
+
+export const saveLink = (sizes: Sizes, kind: 'stl' | 'step') =>
+  `/api/save/car.${kind}?${new URLSearchParams(SIZES.map((size) => [size, String(sizes[size])]))}`
+
 /** Leave out the placing to let the server work out which way round the shape goes. */
 export async function sendFile(file: File, signal: AbortSignal, placing?: Placing): Promise<Upload> {
   const query = new URLSearchParams({ name: file.name })

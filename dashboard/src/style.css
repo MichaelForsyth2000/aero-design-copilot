@@ -110,6 +110,13 @@ button, select {
   cursor: pointer;
 }
 .sliders button { width: 100%; }
+.actions { display: grid; grid-template-columns: 1fr 76px; gap: 8px; }
+button.main { color: #fff; background: #1f6fc9; border-color: #1f6fc9; }
+button.main:hover { background: #195da9; border-color: #195da9; }
+button.main:disabled { background: #6d8fb5; border-color: #6d8fb5; }
+.outcome:not(:empty) { margin-top: 10px; }
+.save { display: flex; gap: 12px; color: var(--muted); }
+.save a { color: #1f6fc9; text-underline-offset: 3px; }
 button:hover, select:hover { border-color: #8c98a4; }
 button:active { background: #edf1f4; }
 

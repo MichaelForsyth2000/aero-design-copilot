@@ -1,7 +1,8 @@
 import { useRef } from 'react'
-import type { Placing, Upload } from './api'
+import { saveLink, type Placing, type Sizes, type Upload } from './api'
 
 type Props = {
+  sizes: Sizes
   name?: string
   upload?: Upload
   loading: boolean
@@ -11,11 +12,11 @@ type Props = {
   onRemove: () => void
 }
 
-export function YourFile({ name, upload, loading, problem, onChoose, onPlace, onRemove }: Props) {
+export function YourFile({ sizes, name, upload, loading, problem, onChoose, onPlace, onRemove }: Props) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <div className="your-file">
-      <h2>Your own shape</h2>
+      <h2>Files</h2>
       <input
         ref={input}
         type="file"
@@ -60,6 +61,13 @@ export function YourFile({ name, upload, loading, problem, onChoose, onPlace, on
           </button>
           <button type="button" onClick={onRemove}>Remove</button>
         </div>
+      )}
+      {!upload?.guess && (
+        <p className="save">
+          Save this shape as
+          <a href={saveLink(sizes, 'stl')} download>STL</a>
+          <a href={saveLink(sizes, 'step')} download>STEP</a>
+        </p>
       )}
       {problem && <p role="alert">This file could not be used: {problem}.</p>}
     </div>

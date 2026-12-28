@@ -17,6 +17,8 @@ from pydantic import BaseModel
 
 from aero_copilot.airflow import X, Z, load_airflow
 from aero_copilot.cars import load_cars
+from aero_copilot.export import FORMATS, save_car
+from aero_copilot.optimise import lowest_drag, volume, with_angles
 from aero_copilot.shape import SIZES, CarShape, blend_corners, build_mesh
 from aero_copilot.simple_models import MEASUREMENTS, fit, make_models
 from aero_copilot.trust import Familiarity, RangePredictor
@@ -60,11 +62,7 @@ def drawing(vertices, triangles, pressure):
 
 def measure(shape):
     """The eight measurements the simple models were trained on, as a one-row table."""
-    row = asdict(shape) | {
-        "slant_surface": np.hypot(shape.slant_length, shape.slant_height),
-        "slant_angle": shape.slant_angle,
-    }
-    return pd.DataFrame([row])[MEASUREMENTS]
+    return with_angles(pd.DataFrame([asdict(shape)]))[MEASUREMENTS]
 
 
 def range_check():
@@ -130,13 +128,38 @@ def make_app(cars=None, network=None):
             "cars": table.rename_axis("run").reset_index().to_dict("records"),
         }
 
+    def checked(sizes):
+        try:
+            return CarShape(**sizes.model_dump())
+        except ValueError as problem:
+            raise HTTPException(422, str(problem)) from problem
+
+    @app.post("/api/improve")
+    def improve(sizes: Sizes):
+        """The lowest-drag car found with at least as much space inside as this one."""
+        row = measure(checked(sizes))
+        start = row[SIZES].clip(limits.loc["min"], limits.loc["max"], axis=1)
+        found = lowest_drag(models["cd"], limits, volume(start).iloc[0], familiarity, start.iloc[0])
+        return {
+            "sizes": found[SIZES].iloc[0].to_dict(),
+            "before": float(models["cd"](row)[0][0]),
+            "after": float(models["cd"](found)[0][0]),
+        }
+
+    @app.get("/api/save/car.{kind}")
+    def save(kind: str, sizes: Annotated[Sizes, Query()]):
+        """One design as a file for CAD (STEP) or 3D printing (STL)."""
+        if kind not in FORMATS:
+            raise HTTPException(404, "cars can be saved as STL or STEP")
+        return Response(
+            save_car(checked(sizes), kind), media_type=FORMATS[kind],
+            headers={"Content-Disposition": f'attachment; filename="car.{kind}"'},
+        )
+
     @app.post("/api/predict")
     def predict(sizes: Sizes):
         """Drag, lift and the 3D shape of one design."""
-        try:
-            shape = CarShape(**sizes.model_dump())
-        except ValueError as problem:
-            raise HTTPException(422, str(problem)) from problem
+        shape = checked(sizes)
         row = measure(shape)
         vertices, triangles = build_mesh(shape)
         gaps = ((cars[SIZES] - row[SIZES].iloc[0]) / spread).pow(2).sum(axis=1)

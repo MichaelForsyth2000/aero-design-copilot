@@ -116,3 +116,15 @@ def test_uploaded_files(cars, tmp_path):
     bad = client.post("/api/upload?name=notes.txt", content=b"hello")
     assert bad.status_code == 422
     assert "STL" in bad.json()["detail"]
+
+
+def test_improving_and_saving_a_car(client, cars):
+    sizes = cars.loc[7, SIZES].to_dict()
+    found = client.post("/api/improve", json=sizes).json()
+    assert found["after"] < found["before"]
+    assert found["sizes"]["width"] < sizes["width"]  # the made-up drag only depends on width
+
+    reply = client.get("/api/save/car.stl", params=sizes)
+    assert reply.headers["content-disposition"] == 'attachment; filename="car.stl"'
+    assert len(reply.content) > 10_000
+    assert client.get("/api/save/car.obj", params=sizes).status_code == 404
