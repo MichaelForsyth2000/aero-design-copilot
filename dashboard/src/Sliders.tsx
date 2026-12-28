@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { SIZES } from './api'
 import type { Size, Sizes, Start } from './api'
 
@@ -16,9 +17,10 @@ type Props = {
   slantAngle?: number
   onChange: (size: Size, value: number) => void
   onReset: () => void
+  children: ReactNode
 }
 
-export function Sliders({ limits, sizes, slantAngle, onChange, onReset }: Props) {
+export function Sliders({ limits, sizes, slantAngle, onChange, onReset, children }: Props) {
   return (
     <section className="sliders" aria-label="Shape">
       <h2>Shape</h2>
@@ -45,6 +47,7 @@ export function Sliders({ limits, sizes, slantAngle, onChange, onReset }: Props)
         <span>{slantAngle === undefined ? '' : `${slantAngle.toFixed(1)}°`}</span>
       </p>
       <button type="button" onClick={onReset}>Reset shape</button>
+      {children}
     </section>
   )
 }

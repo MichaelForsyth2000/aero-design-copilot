@@ -9,7 +9,7 @@ import { pressureColour } from './pressure'
 const sizes = Object.fromEntries(SIZES.map((size) => [size, 200])) as Sizes
 const start = {
   limits: Object.fromEntries(SIZES.map((size) => [size, { min: 100, max: 300, median: 200 }])),
-  typical_error: { cd: 0.01, cl: 0.034 },
+  range_check: { 'Random cars': 0.94, 'Highest-drag cars': 0.43 },
   pressure_error: 0.12,
   airflow_grid: { left: -1, right: 1, columns: 3, bottom: 0, top: 1, rows: 2 },
   cars: [
@@ -25,12 +25,26 @@ const server = vi.fn(async (path: string, options?: RequestInit) => {
   if (path === '/api/airflow/8') {
     return Response.json({ detail: 'its slice could not be downloaded' }, { status: 502 })
   }
+  if (path.startsWith('/api/upload')) {
+    const query = new URL(path, 'http://test').searchParams
+    if (query.get('name') === 'notes.stl') {
+      return Response.json({ detail: 'the file has no solid shape in it' }, { status: 422 })
+    }
+    const common = { up: Number(query.get('up')), turns: Number(query.get('turns')), shrunk: false, gap: 0.3 }
+    if (query.get('name') === 'car.stl') {
+      return Response.json({ ...common, sizes: { ...sizes, width: 270 }, guess: null })
+    }
+    const reason = 'parts of it are 85 mm away from the closest car body that was simulated'
+    const guess = { cd: 0.383, cl: 0, reason, vertices: [], triangles: [], pressure: [] }
+    return Response.json({ ...common, sizes: null, guess })
+  }
   const asked = JSON.parse(String(options?.body)) as Sizes
   if (asked.slant_height > 280) {
     return Response.json({ detail: 'the rear slope drops lower than the floor' }, { status: 422 })
   }
   return Response.json({
-    cd: asked.width / 1000, cl: 0, slant_angle: 30, closest_car: 7, vertices: [], triangles: [],
+    cd: asked.width / 1000, cl: 0, cd_range: [asked.width / 1000 - 0.03, asked.width / 1000 + 0.03],
+    cl_range: [-0.1, 0.1], unusual: asked.length > 280, slant_angle: 30, closest_car: 7, vertices: [], triangles: [],
     pressure: [0.5],
   })
 })
@@ -108,4 +122,52 @@ test('the pointer finds the closest dot, but only within reach', () => {
   const spots = [{ x: 0, y: 0 }, { x: 10, y: 0 }]
   expect(nearest(spots, { x: 8, y: 0 }, 5)).toBe(1)
   expect(nearest(spots, { x: 50, y: 0 }, 5)).toBe(-1)
+})
+
+const choose = (name: string) =>
+  fireEvent.change(screen.getByLabelText('STL or STEP file'), {
+    target: { files: [new File(['solid'], name)] },
+  })
+
+test('drag comes with a range and how often the ranges were right', async () => {
+  open()
+  await screen.findByText('0.170 to 0.230')
+  screen.getByText(/94% of random cars but only 43% of the highest-drag ones/)
+})
+
+test('a shape unlike the simulated cars gets a warning', async () => {
+  open()
+  await screen.findByText('0.200')
+  expect(screen.queryByText(/trust the prediction less/)).toBeNull()
+  fireEvent.change(screen.getByLabelText(/^Length/), { target: { value: '290' } })
+  await screen.findByText(/trust the prediction less/)
+})
+
+test('a file that matches a known car body sets the sliders', async () => {
+  open()
+  await screen.findByText('0.200')
+  choose('car.stl')
+  await screen.findByText('0.270')
+  screen.getByText(/matches a car body the model knows, to within 0.3 mm/)
+})
+
+test('any other file gets a rough guess with a warning until a slider moves', async () => {
+  open()
+  await screen.findByText('0.200')
+  choose('ball.step')
+  await screen.findByText(/parts of it are 85 mm away/)
+  screen.getByText('0.38')
+  expect(screen.queryByText(/0.170 to 0.230/)).toBeNull()
+  fireEvent.click(screen.getByText('Turn'))
+  await vi.waitFor(() => expect(server.mock.lastCall?.[0]).toContain('turns=1'))
+  fireEvent.change(screen.getByLabelText(/^Width/), { target: { value: '260' } })
+  await screen.findByText('0.260')
+  expect(screen.queryByText(/85 mm/)).toBeNull()
+})
+
+test('a file that cannot be read says why', async () => {
+  open()
+  await screen.findByText('0.200')
+  choose('notes.stl')
+  expect((await screen.findByRole('alert')).textContent).toContain('no solid shape')
 })

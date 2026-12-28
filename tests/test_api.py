@@ -1,9 +1,12 @@
 import numpy as np
 import pandas as pd
 import pytest
+import vtk
 from fastapi.testclient import TestClient
 
 from aero_copilot.api import SIZES, make_app
+from aero_copilot.shape import CarShape, build_mesh
+from aero_copilot.upload import to_polydata
 
 LOW = [800, 250, 300, 160, 75, 26]
 HIGH = [1200, 315, 500, 240, 246, 216]
@@ -65,13 +68,51 @@ def test_failed_airflow_download_gets_a_clear_message(client, monkeypatch):
     assert "download" in reply.json()["detail"]
 
 
+def test_prediction_comes_with_a_range_and_a_warning(client, cars):
+    known = client.post("/api/predict", json=cars.loc[7, SIZES].to_dict()).json()
+    assert known["cd_range"][0] < known["cd"] < known["cd_range"][1]
+    assert not known["unusual"]
+    corner = dict(zip(SIZES, [800, 315, 300, 240, 246, 216]))
+    assert client.post("/api/predict", json=corner).json()["unusual"]
+
+
 def test_pressure_is_sent_once_the_network_is_trained(client, cars):
     sizes = cars.loc[7, SIZES].to_dict()
     assert client.post("/api/predict", json=sizes).json()["pressure"] is None
 
     def network(vertices, triangles):
-        return vertices[triangles].reshape(-1, 3)[:, 2]  # pretend pressure is the height
+        height = vertices[triangles].reshape(-1, 3)[:, 2]  # pretend pressure is the height
+        return height, 0.3, 0.1
 
     reply = TestClient(make_app(cars, network)).post("/api/predict", json=sizes).json()
     assert len(reply["pressure"]) == len(reply["triangles"])
     assert max(reply["pressure"]) == pytest.approx(0.05 + sizes["height"] / 1000, abs=0.001)
+
+
+def test_uploaded_files(cars, tmp_path):
+    def network(vertices, triangles):
+        return np.zeros(triangles.size), 0.3, 0.1
+
+    def stl(vertices, triangles):
+        writer = vtk.vtkSTLWriter()
+        writer.SetFileName(str(tmp_path / "shape.stl"))
+        writer.SetInputData(to_polydata(vertices, triangles))
+        writer.Write()
+        return (tmp_path / "shape.stl").read_bytes()
+
+    client = TestClient(make_app(cars, network))
+    vertices, triangles = build_mesh(CarShape(1000, 280, 400, 200, 160, 120))
+
+    known = client.post("/api/upload?name=car.stl", content=stl(vertices, triangles)).json()
+    assert known["sizes"]["width"] == pytest.approx(400, abs=1)
+    assert known["guess"] is None
+
+    # Twice as wide as any simulated car
+    wide = client.post("/api/upload?name=wide.stl", content=stl(vertices * [1, 2, 1], triangles)).json()
+    assert wide["sizes"] is None
+    assert wide["guess"]["cd"] == 0.3
+    assert "outside" in wide["guess"]["reason"] or "away" in wide["guess"]["reason"]
+
+    bad = client.post("/api/upload?name=notes.txt", content=b"hello")
+    assert bad.status_code == 422
+    assert "STL" in bad.json()["detail"]

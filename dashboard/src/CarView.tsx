@@ -2,17 +2,17 @@ import { Grid, OrbitControls } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import {
-  BufferAttribute, BufferGeometry, Color, SRGBColorSpace, type EventDispatcher, type Vector3,
+  BufferAttribute, BufferGeometry, Color, Shape, SRGBColorSpace, Vector2, type EventDispatcher, type Vector3,
 } from 'three'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Airflow } from './airflow'
 import { AirflowSlice } from './AirflowSlice'
-import type { Prediction } from './api'
+import type { Drawing } from './api'
 import { pressureColour } from './pressure'
 
 const UPRIGHT: [number, number, number] = [-Math.PI / 2, 0, 0]
 
-function CarBody({ prediction, plain }: { prediction: Prediction; plain: boolean }) {
+function CarBody({ prediction, plain }: { prediction: Drawing; plain: boolean }) {
   const shape = useMemo(() => {
     const geometry = new BufferGeometry()
     geometry.setAttribute('position', new BufferAttribute(new Float32Array(prediction.vertices), 3))
@@ -68,9 +68,19 @@ function Viewpoint({ from, to }: { from: Place; to: Place }) {
   return null
 }
 
-type Props = { prediction: Prediction; air?: Airflow }
+/** A flat arrow on the road in front of the car, pointing the way the air blows. */
+const ARROW = new Shape(
+  [[0, 0.015], [0.12, 0.015], [0.12, 0.045], [0.2, 0], [0.12, -0.045], [0.12, -0.015], [0, -0.015]]
+    .map(([x, y]) => new Vector2(x, y)),
+)
+
+type Props = { prediction: Drawing; air?: Airflow }
 
 export function CarView({ prediction, air }: Props) {
+  const nose = useMemo(
+    () => prediction.vertices.reduce((least, x, i) => (i % 3 ? least : Math.min(least, x)), 0),
+    [prediction],
+  )
   return (
     <>
       <Canvas camera={{ position: CORNER.from, fov: 32 }} dpr={[1, 2]} shadows="percentage" frameloop={air ? 'always' : 'demand'}>
@@ -81,10 +91,14 @@ export function CarView({ prediction, air }: Props) {
         </directionalLight>
         <directionalLight position={[-2, 2, 4]} intensity={1.6} />
         {/* The tail is at 0, so move the car along by half its length to centre it */}
-        <group position={[-prediction.vertices[0] / 2, 0, 0]}>
+        <group position={[-nose / 2, 0, 0]}>
           {/* Blue means slow air on the slice, so the car goes plain while that is showing */}
           <CarBody prediction={prediction} plain={air !== undefined} />
           {air && <AirflowSlice air={air} />}
+          <mesh rotation={UPRIGHT} position={[nose - 0.27, 0.002, 0]}>
+            <shapeGeometry args={[ARROW]} />
+            <meshBasicMaterial color="#5c6670" />
+          </mesh>
         </group>
         <mesh rotation={UPRIGHT} position={[0, 0.001, 0]} receiveShadow>
           <planeGeometry args={[4, 4]} />
@@ -102,7 +116,7 @@ export function CarView({ prediction, air }: Props) {
         <OrbitControls makeDefault minDistance={1.2} maxDistance={6} maxPolarAngle={1.52} />
         <Viewpoint {...(air ? SIDE : CORNER)} />
       </Canvas>
-      <p className="hint">Drag to turn, scroll to zoom. The air comes from the rounded end.</p>
+      <p className="hint">Drag to turn, scroll to zoom. The arrow shows which way the air blows.</p>
     </>
   )
 }

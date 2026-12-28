@@ -1,0 +1,9 @@
+test,predicts,cars,inside_range,typical_width,warned,error_if_warned,error_if_not
+Random cars,cd,50,0.94,0.0579,0.04,0.0049,0.0097
+Random cars,cl,50,0.92,0.2104,0.04,0.0135,0.0352
+Lowest-drag cars,cd,100,0.96,0.0826,0.17,0.0182,0.0159
+Lowest-drag cars,cl,100,0.99,0.3144,0.17,0.03,0.0206
+Unusual shapes,cd,100,0.82,0.0593,0.15,0.024,0.0151
+Unusual shapes,cl,100,0.81,0.1854,0.15,0.0672,0.0514
+Highest-drag cars,cd,100,0.43,0.0342,0.14,0.0378,0.0411
+Highest-drag cars,cl,100,0.56,0.1237,0.14,0.1357,0.1261

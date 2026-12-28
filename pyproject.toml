@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-app = ["fastapi", "uvicorn"]
+app = ["fastapi", "uvicorn", "gmsh"]
 dev = ["pytest>=9", "httpx"]
 ml = ["torch"]
 

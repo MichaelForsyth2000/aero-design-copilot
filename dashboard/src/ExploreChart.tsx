@@ -7,7 +7,7 @@ import { NAMES } from './Sliders'
 
 type Measure = Size | 'slant_angle' | 'cl'
 type Design = Omit<Car, 'run'>
-type Props = { cars: Car[]; design: Design; onPick: (car: Car) => void }
+type Props = { cars: Car[]; design?: Design; onPick: (car: Car) => void }
 
 const AXES: Record<Measure, string> = {
   slant_angle: 'Rear slope angle (degrees)',
@@ -72,7 +72,7 @@ export function ExploreChart({ cars, design, onPick }: Props) {
       </div>
       <ul className="legend">
         <li className="simulated">Simulated cars</li>
-        <li className="design">This design</li>
+        {design && <li className="design">This design</li>}
       </ul>
       <div className="plot">
         <svg
@@ -106,7 +106,9 @@ export function ExploreChart({ cars, design, onPick }: Props) {
             <circle key={cars[index].run} className="simulated" cx={place.x} cy={place.y} r={4} />
           ))}
           {spot && <circle className="simulated hovered" cx={spot.x} cy={spot.y} r={6} />}
-          <circle className="design" cx={x(design[across])} cy={y(design.cd)} r={7} />
+          {design && (
+            <circle className="design" cx={x(design[across])} cy={y(design.cd)} r={7} />
+          )}
         </svg>
         {car && (
           <div

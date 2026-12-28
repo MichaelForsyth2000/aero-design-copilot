@@ -1,12 +1,13 @@
 import { useEffect, useState, type ComponentType } from 'react'
 import type { Airflow } from './airflow'
-import { getAirflow, getPrediction, getStart, pickSizes, SIZES } from './api'
-import type { Car, Prediction, Size, Sizes, Start } from './api'
+import { getAirflow, getPrediction, getStart, pickSizes, sendFile, SIZES } from './api'
+import type { Car, Drawing, Placing, Prediction, Size, Sizes, Start, Upload } from './api'
 import { ExploreChart } from './ExploreChart'
-import { Results } from './Results'
+import { GuessResults, Results } from './Results'
 import { Sliders } from './Sliders'
+import { YourFile } from './YourFile'
 
-type Props = { view: ComponentType<{ prediction: Prediction; air?: Airflow }> }
+type Props = { view: ComponentType<{ prediction: Drawing; air?: Airflow }> }
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
@@ -22,6 +23,12 @@ export function App({ view: View }: Props) {
   const [airCar, setAirCar] = useState<Car>()
   const [air, setAir] = useState<Airflow>()
   const [airProblem, setAirProblem] = useState<string>()
+
+  // The file being asked about, and the answer once it arrives
+  const [asked, setAsked] = useState<{ file: File; placing?: Placing }>()
+  const [upload, setUpload] = useState<Upload>()
+  const [answered, setAnswered] = useState<typeof asked>()
+  const [fileProblem, setFileProblem] = useState<string>()
 
   useEffect(() => {
     getStart()
@@ -61,6 +68,26 @@ export function App({ view: View }: Props) {
     return () => request.abort()
   }, [airCar, start])
 
+  useEffect(() => {
+    if (!asked) return
+    const request = new AbortController()
+    sendFile(asked.file, request.signal, asked.placing)
+      .then((reply) => {
+        if (request.signal.aborted) return
+        setUpload(reply)
+        setAnswered(asked)
+        setAirCar(undefined)
+        if (reply.sizes) setSizes(reply.sizes)
+      })
+      .catch((error) => {
+        if (request.signal.aborted) return
+        setAsked(undefined)
+        setUpload(undefined)
+        setFileProblem(message(error))
+      })
+    return () => request.abort()
+  }, [asked])
+
   if (!start || !sizes) {
     return (
       <main className="waiting">
@@ -76,19 +103,29 @@ export function App({ view: View }: Props) {
     )
   }
 
+  const removeFile = () => {
+    setAsked(undefined)
+    setUpload(undefined)
+    setFileProblem(undefined)
+  }
   const change = (size: Size, value: number) => {
+    removeFile()
     setSizes({ ...sizes, [size]: value })
     setAirCar(undefined)
   }
   const load = (car: Car) => {
+    removeFile()
     setSizes(pickSizes(car))
     if (airCar) setAirCar(car)
   }
   const showAir = () => {
+    removeFile()
     const car = start.cars.find((car) => car.run === prediction?.closest_car)!
     setSizes(pickSizes(car))
     setAirCar(car)
   }
+  const guess = upload?.guess ?? undefined
+  const shown: Drawing | undefined = guess ?? prediction
   const shownAir = air?.run === airCar?.run ? air : undefined
 
   return (
@@ -103,13 +140,27 @@ export function App({ view: View }: Props) {
         slantAngle={prediction?.slant_angle}
         onChange={change}
         onReset={() => {
+          removeFile()
           setSizes(middle(start))
           setAirCar(undefined)
         }}
-      />
+      >
+        <YourFile
+          name={asked?.file.name}
+          upload={upload}
+          loading={asked !== undefined && asked !== answered}
+          problem={fileProblem}
+          onChoose={(file) => {
+            removeFile()
+            setAsked({ file })
+          }}
+          onPlace={(placing) => asked && setAsked({ ...asked, placing })}
+          onRemove={removeFile}
+        />
+      </Sliders>
       <section className="view" aria-label="3D view">
-        {prediction && <View prediction={prediction} air={shownAir} />}
-        {prediction && (
+        {shown && <View prediction={shown} air={shownAir} />}
+        {prediction && !guess && (
           <div className="air">
             <button type="button" onClick={airCar ? () => setAirCar(undefined) : showAir}>
               {airCar ? 'Hide airflow' : `Show airflow of car ${prediction.closest_car}`}
@@ -124,11 +175,11 @@ export function App({ view: View }: Props) {
             )}
           </div>
         )}
-        {prediction?.pressure && !shownAir && (
+        {shown?.pressure && !shownAir && (
           <div className="pressure">
             <p>Air pressure on the car, predicted by the 3D network</p>
             <p className="scale">Suction <span /> Push</p>
-            {start.pressure_error !== null && (
+            {start.pressure_error !== null && !guess && (
               <p>
                 On random cars it had not seen, it was typically off by{' '}
                 {(start.pressure_error * 100).toFixed(0)}%.
@@ -143,11 +194,15 @@ export function App({ view: View }: Props) {
         )}
       </section>
       <div className="side">
-        {prediction && <Results prediction={prediction} start={start} />}
+        {guess ? (
+          <GuessResults guess={guess} />
+        ) : (
+          prediction && <Results prediction={prediction} start={start} />
+        )}
         {prediction && (
           <ExploreChart
             cars={start.cars}
-            design={{ ...sizes, ...prediction }}
+            design={guess ? undefined : { ...sizes, ...prediction }}
             onPick={load}
           />
         )}

@@ -6,10 +6,12 @@ Start it from the project folder with:
 
 from dataclasses import asdict
 from pathlib import Path
+from typing import Annotated
 
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
+from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -17,12 +19,18 @@ from aero_copilot.airflow import X, Z, load_airflow
 from aero_copilot.cars import load_cars
 from aero_copilot.shape import SIZES, CarShape, blend_corners, build_mesh
 from aero_copilot.simple_models import MEASUREMENTS, fit, make_models
+from aero_copilot.trust import Familiarity, RangePredictor
+from aero_copilot.upload import (
+    CLOSE_ENOUGH, best_way_round, compare_with_body, inside_limits, place, read_file, tidy,
+    to_metres,
+)
 
 MODEL = "Smooth curve"  # the best simple model in step 3
-ERRORS = Path("results/simple_models.csv")
+RANGE_CHECK = Path("results/error_ranges.csv")
 NETWORK = Path("models/network_full.pt")
 NETWORK_ERRORS = Path("results/network.csv")
 PAGE = Path("dashboard/dist")
+BIGGEST_FILE = 50_000_000  # bytes
 
 
 class Sizes(BaseModel):
@@ -36,6 +44,20 @@ class Sizes(BaseModel):
     slant_height: float
 
 
+UpWay = Annotated[int | None, Query(ge=0, le=5)]
+Turns = Annotated[int | None, Query(ge=0, le=3)]
+
+
+def drawing(vertices, triangles, pressure):
+    """What the page needs to draw a shape."""
+    return {
+        "vertices": vertices.round(5).ravel().tolist(),
+        "triangles": triangles.ravel().tolist(),
+        # One number per triangle corner, so colours can change sharply at an edge
+        "pressure": None if pressure is None else pressure.round(3).tolist(),
+    }
+
+
 def measure(shape):
     """The eight measurements the simple models were trained on, as a one-row table."""
     row = asdict(shape) | {
@@ -45,16 +67,16 @@ def measure(shape):
     return pd.DataFrame([row])[MEASUREMENTS]
 
 
-def typical_errors():
-    """How far off the model was on random cars it had not seen, from step 3."""
-    if not ERRORS.exists():
+def range_check():
+    """How often the drag range held the simulated value, for each kind of unseen car."""
+    if not RANGE_CHECK.exists():
         return None
-    table = pd.read_csv(ERRORS).query("test == 'Random cars' and model == @MODEL")
-    return dict(zip(table["predicts"], table["typical_error"]))
+    table = pd.read_csv(RANGE_CHECK).query("predicts == 'cd'")
+    return dict(zip(table["test"], table["inside_range"]))
 
 
 def load_network():
-    """The trained 3D network as a function from a mesh to pressures, or None before training."""
+    """The trained 3D network as a function from a mesh to its airflow, or None before training."""
     if not NETWORK.exists():
         return None
     try:
@@ -64,11 +86,12 @@ def load_network():
     # The processor is quick enough for one car, and copes with several requests at once
     predictor = Predictor.load(NETWORK, "cpu")
 
-    def pressure(vertices, triangles):
-        fields, _ = predictor(*corners_of(vertices, triangles))
-        return blend_corners(fields[0, :, 0].numpy(), vertices, triangles)
+    def airflow(vertices, triangles):
+        """Pressure at every triangle corner, then the drag and lift of the whole shape."""
+        fields, forces = predictor(*corners_of(vertices, triangles))
+        return blend_corners(fields[0, :, 0].numpy(), vertices, triangles), *forces[0].tolist()
 
-    return pressure
+    return airflow
 
 
 def pressure_error():
@@ -83,7 +106,10 @@ def make_app(cars=None, network=None):
     if cars is None:
         cars, network = load_cars(), load_network()
     cars = cars.dropna()  # car 500 has no published shape
-    models = {target: fit(make_models()[MODEL], cars, target) for target in ["cd", "cl"]}
+    models = {
+        target: RangePredictor(fit(make_models()[MODEL], cars, target)) for target in ["cd", "cl"]
+    }
+    familiarity = Familiarity(cars)
     limits = cars[SIZES].agg(["min", "max", "median"])
     spread = cars[SIZES].std()
 
@@ -95,7 +121,7 @@ def make_app(cars=None, network=None):
         table = cars[[*SIZES, "slant_angle", "cd", "cl"]].round(4)
         return {
             "limits": {size: limits[size].round().to_dict() for size in SIZES},
-            "typical_error": typical_errors(),
+            "range_check": range_check(),
             "pressure_error": pressure_error(),
             "airflow_grid": {
                 "left": X[0], "right": X[-1], "columns": len(X),
@@ -114,16 +140,57 @@ def make_app(cars=None, network=None):
         row = measure(shape)
         vertices, triangles = build_mesh(shape)
         gaps = ((cars[SIZES] - row[SIZES].iloc[0]) / spread).pow(2).sum(axis=1)
+        drag, lift = ([float(value[0]) for value in models[target](row)] for target in ["cd", "cl"])
+        pressure = network(vertices, triangles)[0] if network else None
         return {
-            "cd": float(models["cd"].predict(row)[0]),
-            "cl": float(models["cl"].predict(row)[0]),
+            "cd": drag[0],
+            "cl": lift[0],
+            "cd_range": drag[1:],
+            "cl_range": lift[1:],
+            "unusual": bool(familiarity.unusual(row)[0]),
             "slant_angle": float(shape.slant_angle),
             "closest_car": int(gaps.idxmin()),
-            "vertices": vertices.round(5).ravel().tolist(),
-            "triangles": triangles.ravel().tolist(),
-            # One number per triangle corner, so colours can change sharply at an edge
-            "pressure": network(vertices, triangles).round(3).tolist() if network else None,
-        }
+        } | drawing(vertices, triangles, pressure)
+
+    def predict_file(name, data, up, turns):
+        vertices, triangles = read_file(name, data)
+        vertices, shrunk = to_metres(vertices)
+        vertices, triangles = tidy(vertices, triangles)
+        if up is None or turns is None:
+            up, turns = best_way_round(vertices, triangles)
+        vertices = place(vertices, up, turns)
+        shape, gap, matches = compare_with_body(vertices, triangles)
+        reply = {"up": up, "turns": turns, "shrunk": shrunk, "gap": gap, "sizes": None, "guess": None}
+        if matches and inside_limits(shape, limits):
+            return reply | {"sizes": {size: float(getattr(shape, size)) for size in SIZES}}
+        if network is None:
+            raise ValueError(
+                "this shape is not like the simulated cars, and only the 3D network could guess "
+                "its drag. Train it first with scripts/train_network.py"
+            )
+        # No range here: nothing like this was in the simulations, so there is nothing to test it on
+        if matches:
+            reason = "it is the right kind of shape, but its sizes are outside the simulated cars"
+        elif gap < CLOSE_ENOUGH:
+            reason = "part of its surface is missing or there is extra surface inside"
+        else:
+            reason = f"parts of it are {gap:.0f} mm away from the closest car body that was simulated"
+        pressure, drag, lift = network(vertices, triangles)
+        guess = {"cd": drag, "cl": lift, "reason": reason} | drawing(vertices, triangles, pressure)
+        return reply | {"guess": guess}
+
+    @app.post("/api/upload")
+    async def upload(request: Request, name: str, up: UpWay = None, turns: Turns = None):
+        """Someone's own STL or STEP file. If it matches a simulated kind of car, send its sizes."""
+        data = bytearray()
+        async for part in request.stream():
+            data += part
+            if len(data) > BIGGEST_FILE:
+                raise HTTPException(413, "files can be up to 50 MB")
+        try:
+            return await run_in_threadpool(predict_file, name, bytes(data), up, turns)
+        except ValueError as problem:
+            raise HTTPException(422, str(problem)) from problem
 
     @app.get("/api/airflow/{run}")
     def airflow(run: int):

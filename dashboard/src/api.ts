@@ -21,21 +21,34 @@ export type AirflowGrid = {
 
 export type Start = {
   limits: Record<Size, { min: number; max: number; median: number }>
-  typical_error: { cd: number; cl: number } | null
+  range_check: Record<string, number> | null // share of unseen cars inside their drag range
   pressure_error: number | null
   airflow_grid: AirflowGrid
   cars: Car[]
 }
 
-export type Prediction = {
-  cd: number
-  cl: number
-  slant_angle: number
-  closest_car: number
+export type Drawing = {
   vertices: number[]
   triangles: number[]
   pressure: number[] | null // one per triangle corner, once the 3D network is trained
 }
+
+export type Prediction = Drawing & {
+  cd: number
+  cl: number
+  cd_range: [number, number]
+  cl_range: [number, number]
+  unusual: boolean
+  slant_angle: number
+  closest_car: number
+}
+
+/** The 3D network's guess for a file that is not like the simulated cars, and why it is not. */
+export type Guess = Drawing & { cd: number; cl: number; reason: string }
+
+export type Placing = { up: number; turns: number }
+type Common = Placing & { shrunk: boolean; gap: number } // gap to the closest car body, in mm
+export type Upload = Common & ({ sizes: Sizes; guess: null } | { sizes: null; guess: Guess })
 
 const SILENT = 'the prediction server is not answering'
 
@@ -58,6 +71,16 @@ export async function getPrediction(sizes: Sizes, signal: AbortSignal): Promise<
     signal,
   })
   return reply.json()
+}
+
+/** Leave out the placing to let the server work out which way round the shape goes. */
+export async function sendFile(file: File, signal: AbortSignal, placing?: Placing): Promise<Upload> {
+  const query = new URLSearchParams({ name: file.name })
+  if (placing) {
+    query.set('up', String(placing.up))
+    query.set('turns', String(placing.turns))
+  }
+  return (await ask(`/api/upload?${query}`, { method: 'POST', body: file, signal })).json()
 }
 
 export async function getAirflow(
