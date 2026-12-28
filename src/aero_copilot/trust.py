@@ -32,14 +32,14 @@ class RangePredictor:
     own uncertainty. It holds for new cars like the training cars, and not for other kinds.
     """
 
-    def __init__(self, model):
-        self.model = model
+    def __init__(self, model, columns=MEASUREMENTS):
+        self.model, self.columns = model, columns
         misses = np.sort(past_misses(model))
         self.stretch = misses[min(int(np.ceil((len(misses) + 1) * INSIDE)), len(misses)) - 1]
 
     def __call__(self, cars):
         """The prediction, low end and high end for each car."""
-        middle, spread = self.model.predict(cars[MEASUREMENTS], return_std=True)
+        middle, spread = self.model.predict(cars[self.columns], return_std=True)
         return middle, middle - self.stretch * spread, middle + self.stretch * spread
 
 

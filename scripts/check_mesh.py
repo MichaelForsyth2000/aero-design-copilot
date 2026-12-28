@@ -37,7 +37,7 @@ if not args.graph_only:
                 started = time.perf_counter()
                 folder = f"data/su2/mesh_check/{method}_{name}_{scale}"
                 # Each mesh starts from the flow on the one before, so the big ones settle sooner
-                drag = fly(folder, wing, size, args.cores, start.get((method, name)), settings)
+                drag = fly(folder, wing, size, args.cores, start.get((method, name)), settings).drag
                 start[method, name] = (folder, size)
                 seconds = time.perf_counter() - started
                 rows.append({"method": method, "wing": name, "scale": scale, "points": points, "drag": round(drag, 2)})

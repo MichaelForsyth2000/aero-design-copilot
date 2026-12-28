@@ -5,9 +5,9 @@ from vtk.util.numpy_support import numpy_to_vtk
 
 from aero_copilot import su2
 
-HISTORY = '''"Time_Iter","Outer_Iter","Inner_Iter",    "rms[Rho]"    ,       "CD"       ,       "CL"
-          0,           0,           0,      -2.5,       0.09,        0.1
-          0,           0,           1,      -9.1,     0.0121,     0.2869
+HISTORY = '''"Time_Iter","Outer_Iter","Inner_Iter",    "rms[Rho]"    ,       "CD"       ,       "CL"       ,       "CMx"
+          0,           0,           0,      -2.5,       0.09,        0.1,      0.2
+          0,           0,           1,      -9.1,     0.0121,     0.2869,      0.5
 '''
 
 
@@ -29,7 +29,7 @@ def test_docker_is_used_only_when_su2_is_not_installed(tmp_path, monkeypatch):
 def test_history_is_read(tmp_path):
     (tmp_path / "history.csv").write_text(HISTORY)
     last = su2.read_history(tmp_path / "history.csv").iloc[-1]
-    assert last.to_dict() == {"iteration": 1, "leftover": -9.1, "lift": 0.2869, "drag": 0.0121}
+    assert last.to_dict() == {"iteration": 1, "leftover": -9.1, "lift": 0.2869, "drag": 0.0121, "bending": 0.5}
 
 
 def test_a_failed_run_shows_the_end_of_the_log(tmp_path, monkeypatch):

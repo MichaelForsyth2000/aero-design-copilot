@@ -6,7 +6,8 @@ from aero_copilot import wing as w
 from aero_copilot.wing import HALF_SPAN, Size, Wing
 
 SMALL = Size(chord=12, wake=6, away=8, span=8, beyond=4)
-WINGS = [Wing(), Wing(twist=(2, 0, -4, -7)), Wing(sweep=35, thickness=0.09, taper=0.2)]
+WINGS = [Wing(), Wing(twist=(2, 0, -4, -7)), Wing(sweep=35, thickness=0.09, taper=0.2),
+         Wing(camber=0.03, rear_camber=0.015, rear_thickness=0.8)]
 
 
 def volumes(points, bricks):
@@ -38,11 +39,12 @@ def test_shared_points_really_are_in_the_same_place(wing):
     np.testing.assert_allclose(points.reshape(-1, 3)[kept][numbers], points, atol=1e-9)
 
 
-def test_the_mesh_starts_on_the_wing():
+@pytest.mark.parametrize("wing", WINGS)
+def test_the_mesh_starts_on_the_wing(wing):
     size = Size()
-    x, z = w.slice_mesh(size, 5.5, 0.12, 0.02)
+    x, z = w.slice_mesh(size, 5.5, wing)
     on_wing = slice(size.wake, size.wake + 2 * size.chord + 1)
-    upper, lower = w.section(np.clip(x[on_wing, 0], 0, 1), 0.12, 0.02)
+    upper, lower = w.section(np.clip(x[on_wing, 0], 0, 1), wing)
     off = np.minimum(abs(z[on_wing, 0] - upper), abs(z[on_wing, 0] - lower))
     assert off.max() < 1e-6
 
@@ -83,11 +85,11 @@ def test_a_run_carries_on_until_it_settles(tmp_path, monkeypatch):
 
     def pretend(folder, settings, cores):
         starts.append(settings["RESTART_SOL"])
-        return pd.DataFrame({"lift": [next(lifts)] * 30, "drag": [0.0127] * 30})
+        return pd.DataFrame({"lift": [next(lifts)] * 30, "drag": [0.0127] * 30, "bending": [1.0] * 30})
 
     monkeypatch.setattr(w, "simulate", pretend)
     monkeypatch.setattr(w, "start_from", lambda *args: 1.7)
-    assert w.fly(tmp_path, Wing(), SMALL) == pytest.approx(127)
+    assert w.fly(tmp_path, Wing(), SMALL).drag == pytest.approx(127)
     assert starts == ["NO", "YES"]
     with pytest.raises(RuntimeError, match="did not settle"):
         w.fly(tmp_path, Wing(), SMALL)

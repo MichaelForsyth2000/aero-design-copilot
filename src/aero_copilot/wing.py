@@ -8,6 +8,7 @@ That matters when comparing two designs whose drag is nearly the same.
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 from scipy.interpolate import PchipInterpolator
@@ -37,6 +38,8 @@ class Wing:
     sweep: float = 25.0  # degrees, measured a quarter of the way back
     thickness: float = 0.12  # as a fraction of the chord
     camber: float = 0.02  # how curved the section is, as a fraction of the chord
+    rear_camber: float = 0.0  # extra curve towards the back edge, as a fraction of the chord
+    rear_thickness: float = 0.0  # above zero moves the thickness back, with the same maximum
     twist: tuple = (0.0, 0.0, 0.0, 0.0)  # degrees nose up, evenly spaced from root to tip
 
     @property
@@ -65,10 +68,22 @@ class Size:
         return Size(*(round(n * factor) for n in vars(self).values()))
 
 
-def section(x, thickness, camber):
-    """Heights of the upper and lower side of the wing section (NACA 4-digit, sharp back edge)."""
-    half = 5 * thickness * (0.2969 * np.sqrt(x) - 0.126 * x - 0.3516 * x**2 + 0.2843 * x**3 - 0.1036 * x**4)
-    middle = np.where(x < 0.4, camber / 0.16 * (0.8 * x - x**2), camber / 0.36 * (0.2 + 0.8 * x - x**2))
+def half_thickness(x, rear):
+    """Half the thickness along a section, as a fraction of its chord, for a thickness of 1."""
+    basic = 5 * (0.2969 * np.sqrt(x) - 0.126 * x - 0.3516 * x**2 + 0.2843 * x**3 - 0.1036 * x**4)
+    return basic + rear * x**2 * (1 - x)
+
+
+def section(x, wing, thinner=1.0):
+    """Heights of the upper and lower side of the wing section, for a chord of 1.
+
+    The plain wing has a standard section (NACA 2412, with a sharp back edge). thinner squashes it.
+    """
+    fine = np.linspace(0, 1, 2001)
+    same = half_thickness(fine, 0).max() / half_thickness(fine, wing.rear_thickness).max()
+    half = wing.thickness * thinner * same * half_thickness(x, wing.rear_thickness)
+    front, rear = wing.camber / 0.16 * (0.8 * x - x**2), wing.camber / 0.36 * (0.2 + 0.8 * x - x**2)
+    middle = np.where(x < 0.4, front, rear) + wing.rear_camber * x**3 * (1 - x) * 256 / 27
     return middle + half, middle - half
 
 
@@ -110,17 +125,17 @@ def fold(points, ease):
     return points**2 / 2 * (1 + ease / np.maximum(distance, 1e-12))
 
 
-def slice_mesh(size, chord, thickness, camber, thinner=1.0):
+def slice_mesh(size, chord, wing, thinner=1.0):
     """The mesh around one section with a chord of 1, as x and z arrays shaped (around, away).
 
     Unfolding the plane around a point just inside the front edge turns the section into a gentle
     bump on a flat line, where a mesh is easy to draw. Folding it back gives the real mesh.
     thinner squashes the section: 1 is full thickness, 0 the empty sheet beyond the tip.
     """
-    pivot = 0.55 * (thickness * thinner) ** 2
+    pivot = 0.55 * (wing.thickness * thinner) ** 2
     ease = 0.25 * (1 - thinner)
     x = (1 - np.cos(np.linspace(0, np.pi, 4001))) / 2
-    upper, lower = section(x, thickness * thinner, camber)
+    upper, lower = section(x, wing, thinner)
     # Once round the section, from the back edge along the bottom and home over the top
     loop = np.concatenate([(x + 1j * lower)[::-1], (x + 1j * upper)[1:]]) - pivot
 
@@ -145,9 +160,8 @@ def slice_mesh(size, chord, thickness, camber, thinner=1.0):
     return air.real + pivot, air.imag
 
 
-def build(wing, size=Size()):
-    """Every point of the mesh, as an array shaped (outwards, around, away, xyz)."""
-    ys = stations(size)
+def along_the_span(wing, ys):
+    """At each distance from the root: chord, thinning, middle of the turn, and twist in radians."""
     chords = wing.chord(ys)
     # The tip is rounded: over the last stretch the section thins to nothing along an ellipse
     cap = wing.thickness * wing.chord(HALF_SPAN)
@@ -156,10 +170,33 @@ def build(wing, size=Size()):
     past = np.clip(ys - HALF_SPAN, 0, None)
     quarter = np.tan(np.radians(wing.sweep)) * (np.minimum(ys, HALF_SPAN) + 5 * np.tanh(past / 5))
     twist = np.radians(wing.twist_at(ys)) * np.exp(-((past / 5) ** 2))
+    return chords, thinner, quarter, twist
 
+
+def surface(wing, ys, steps=60):
+    """The wing's own surface: a loop of points at each distance from the root, in metres.
+
+    Each loop runs from the back edge along the top to the front edge, and home along the bottom.
+    """
+    x = (1 - np.cos(np.linspace(0, np.pi, steps + 1))) / 2
+    loops = []
+    for y, chord, thinner, quarter, twist in zip(ys, *along_the_span(wing, ys)):
+        upper, lower = section(x, wing, thinner)
+        across = (np.concatenate([x[::-1], x[1:]]) - 0.25) * chord
+        height = np.concatenate([upper[::-1], lower[1:]]) * chord
+        turned = [across * np.cos(twist) + height * np.sin(twist) + quarter, np.full(len(across), y),
+                  height * np.cos(twist) - across * np.sin(twist)]  # fmt: skip
+        loops.append(np.stack(turned, axis=1))
+    return np.array(loops)
+
+
+def build(wing, size=Size()):
+    """Every point of the mesh, as an array shaped (outwards, around, away, xyz)."""
+    ys = stations(size)
+    chords, thinner, quarter, twist = along_the_span(wing, ys)
     points = np.empty((len(ys), 2 * (size.chord + size.wake) + 1, size.away + 1, 3))
     for k, (y, chord) in enumerate(zip(ys, chords)):
-        x, z = slice_mesh(size, chord, wing.thickness, wing.camber, thinner[k])
+        x, z = slice_mesh(size, chord, wing, thinner[k])
         x, z = (x - 0.25) * chord, z * chord
         # Turn the section about its quarter point, and the air around it less and less
         angle = twist[k] * np.exp(-(x**2 + z**2) / (2 * wing.root_chord) ** 2)
@@ -245,8 +282,13 @@ def start_from(folder, earlier, old, new):
     return float(about["AOA"])
 
 
+class Flight(NamedTuple):
+    drag: float  # in counts of 0.0001
+    lift_centre: float  # where the lift acts, as a fraction of the way from root to tip
+
+
 def fly(folder, wing, size=Size(), cores=4, start=None, method=None):
-    """Simulate a wing at the lift it has to carry. Returns its drag, in counts of 0.0001.
+    """Simulate a wing at the lift it has to carry.
 
     SU2 tilts the wing a little at a time until the lift is right, then settles. That is much
     quicker from the end of a similar simulation: start is its folder and the size of its mesh.
@@ -286,6 +328,7 @@ def fly(folder, wing, size=Size(), cores=4, start=None, method=None):
         end = simulate(folder, settings, cores).iloc[-20:]
         wobble = 1e4 * (end["drag"].max() - end["drag"].min())
         if abs(end["lift"] - LIFT).max() < 0.0003 and wobble < 0.2:
-            return 1e4 * end["drag"].iloc[-1]
+            drag, lift, bending = end[["drag", "lift", "bending"]].iloc[-1]
+            return Flight(1e4 * drag, abs(bending) * settings["REF_LENGTH"] / lift / HALF_SPAN)
         start = (folder, size)  # not settled yet, so carry on from here
     raise RuntimeError(f"The simulation in {folder} did not settle")

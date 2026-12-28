@@ -81,10 +81,10 @@ def simulate(folder, settings, cores=4):
 
 
 def read_history(path):
-    """One row per iteration: the leftover error (as a power of ten), lift and drag."""
+    """One row per iteration: the leftover error (as a power of ten), lift, drag and bending."""
     history = pd.read_csv(path, skipinitialspace=True)
     history.columns = history.columns.str.strip().str.strip('"').str.strip()
-    names = {"Inner_Iter": "iteration", "rms[Rho]": "leftover", "CL": "lift", "CD": "drag"}
+    names = {"Inner_Iter": "iteration", "rms[Rho]": "leftover", "CL": "lift", "CD": "drag", "CMx": "bending"}
     return history[list(names)].rename(columns=names)
 
 
