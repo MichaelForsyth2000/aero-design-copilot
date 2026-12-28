@@ -1,0 +1,17 @@
+method,wing,scale,points,drag
+JST,plain,0.75,75418,159.59
+JST,twisted,0.75,75418,153.59
+JST,plain,1.0,175509,159.56
+JST,twisted,1.0,175509,153.65
+JST,plain,1.25,338996,160.43
+JST,twisted,1.25,338996,154.49
+JST,plain,1.5,581431,161.4
+JST,twisted,1.5,581431,155.38
+Roe,plain,0.75,75418,183.25
+Roe,twisted,0.75,75418,175.92
+Roe,plain,1.0,175509,170.37
+Roe,twisted,1.0,175509,164.42
+Roe,plain,1.25,338996,166.83
+Roe,twisted,1.25,338996,161.03
+Roe,plain,1.5,581431,165.78
+Roe,twisted,1.5,581431,159.88
