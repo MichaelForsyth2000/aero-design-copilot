@@ -1,0 +1,71 @@
+# Runs every test on every push, on a clean computer that has never seen this project
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push makes the older run pointless
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      # gmsh, which writes the STEP files, needs these even without a screen
+      - run: sudo apt-get update && sudo apt-get install -y libglu1-mesa libxcursor1 libxft2 libxinerama1
+      # The version of PyTorch without graphics card support is a much smaller download
+      - run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: pip install -e ".[app,dev,ml]"
+      - run: pytest
+
+  dashboard:
+    name: TypeScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: dashboard
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: dashboard/package-lock.json
+      - run: npm ci
+      - run: npm test
+      # Both builds check the types first
+      - run: npm run build
+      - run: npm run build:public
+
+  docker:
+    name: Docker, with one real simulation
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AERO_PASSWORD: only-for-this-check
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up --build --detach --wait
+      - run: docker compose exec -T dashboard python scripts/check_docker.py
+      - if: failure()
+        run: docker compose logs --tail 100
