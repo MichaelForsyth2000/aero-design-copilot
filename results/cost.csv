@@ -1,0 +1,3 @@
+designs,simulation_core_hours,training_simulations,training_core_hours,fit_seconds,one_prediction_seconds,each_of_10000_seconds,pays_off_after,simulation_dollars,training_dollars,error_limit,enough_simulations,size_1,size_2,size_3,size_4,error_1,error_2,error_3,error_4
+Wings,0.0351978,140,4.92778,0.055057,0.000350292,1.05727e-06,141,,,4.76248,80,20,40,80,105,12.1513,6.98971,2.12797,1.9086
+Cars,17664,499,8.81434e+06,1.09079,0.000393979,4.60896e-06,500,529.92,264430,0.0148267,200,50,100,200,390,0.0240959,0.0164154,0.0136044,0.012979
