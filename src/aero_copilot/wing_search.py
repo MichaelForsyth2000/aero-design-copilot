@@ -5,7 +5,7 @@ import warnings
 import numpy as np
 import pandas as pd
 from scipy.optimize import differential_evolution
-from scipy.stats import qmc
+from scipy.stats import norm, qmc
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.gaussian_process import GaussianProcessRegressor
 from sklearn.gaussian_process.kernels import ConstantKernel, DotProduct, Matern, WhiteKernel
@@ -55,18 +55,60 @@ def learn(wings, target):
     return RangePredictor(model, NAMES)
 
 
-def pick(drag, lift_centre, furthest_out):
-    """The design with the lowest drag at the top of its range, so a wild guess is not rewarded.
+def lowest(cost, lift_centre, furthest_out, limits=LIMITS):
+    """The design with the lowest cost, inside the limits.
 
     Lift acting further out bends the wing more where it meets the body, so it has a limit.
     """
 
-    def cost(places):
+    def with_limit(places):
         designs = pd.DataFrame(places.T, columns=NAMES)
         too_far = np.clip(lift_centre(designs)[0] - furthest_out, 0, None)
-        return drag(designs)[2] + 1e5 * too_far
+        return cost(designs) + 1e5 * too_far
 
     best = differential_evolution(
-        cost, list(LIMITS.values()), popsize=20, tol=1e-6, rng=0, vectorized=True, updating="deferred"
+        with_limit, list(limits.values()), popsize=20, tol=1e-6, rng=0, vectorized=True, updating="deferred"
     )
     return pd.DataFrame([best.x], columns=NAMES)
+
+
+def pick(drag, lift_centre, furthest_out):
+    """The design with the lowest drag at the top of its range, so a wild guess is not rewarded."""
+    return lowest(lambda designs: drag(designs)[2], lift_centre, furthest_out)
+
+
+def allowed(wings, furthest_out):
+    return wings[wings["lift_centre"] <= furthest_out]
+
+
+def close_to(design, share=0.2):
+    """Tighter limits around one design, reaching this share of the full limits each way."""
+    limits = {}
+    for name, (low, high) in LIMITS.items():
+        reach = share * (high - low)
+        limits[name] = (max(low, design[name] - reach), min(high, design[name] + reach))
+    return limits
+
+
+def worth_trying(wings, furthest_out):
+    """The next wing to simulate: the one expected to beat the best so far by the most.
+
+    A wing scores well if the model expects low drag there, or if it is unsure and the drag could
+    turn out low (expected improvement, Jones, Schonlau and Welch 1998). Every second wing has to
+    be close to the best so far. Otherwise the search spends most of its time in far corners,
+    where the model is unsure but the wings are poor.
+    """
+    # Learning the logarithm of drag stops a few very poor wings from bending the whole curve
+    wings = wings.assign(drag=np.log(wings["drag"]))
+    drag, lift_centre = learn(wings, "drag"), learn(wings, "lift_centre")
+    good = allowed(wings, furthest_out)
+    best = (good if len(good) else wings).sort_values("drag").iloc[0]
+
+    def cost(designs):
+        middle, spread = drag.model.predict(designs, return_std=True)
+        ahead = (best["drag"] - middle) / spread
+        gain = spread * (norm.pdf(ahead) + ahead * norm.cdf(ahead))
+        return -np.log(np.maximum(gain, 1e-30))  # the logarithm shows the search which way to go
+
+    limits = close_to(best) if len(wings) % 2 else LIMITS
+    return lowest(cost, lift_centre, furthest_out, limits)

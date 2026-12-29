@@ -1,0 +1,4 @@
+mesh,drag,lift_centre,batch_pick_drag,plain_drag,saving_percent,twist_inner,twist_outer,twist_tip,camber,rear_camber,rear_thickness
+75k points,78.5665,0.4182,78.916,159.5888,50.7694,-1.3631,-1.6492,-3.6608,0.0023,0.0144,0.1965
+176k points,77.1918,0.4187,77.493,159.565,51.6236,-1.3631,-1.6492,-3.6608,0.0023,0.0144,0.1965
+"176k points, Roe",85.8415,0.4183,86.3083,170.3665,49.6136,-1.3631,-1.6492,-3.6608,0.0023,0.0144,0.1965

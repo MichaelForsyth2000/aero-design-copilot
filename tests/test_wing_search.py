@@ -4,7 +4,7 @@ import pytest
 
 from aero_copilot.export import save_wing
 from aero_copilot.wing import HALF_SPAN, Wing, section, surface
-from aero_copilot.wing_search import LIMITS, NAMES, learn, pick, spread_out, to_wing
+from aero_copilot.wing_search import LIMITS, NAMES, allowed, learn, pick, spread_out, to_wing, worth_trying
 
 SHAPED = Wing(twist=(0, -1, -3, -5), camber=0.01, rear_camber=0.01, rear_thickness=0.9)
 
@@ -79,3 +79,15 @@ def test_step_has_the_same_shape_as_the_stl(tmp_path):
     finally:
         gmsh.finalize()
     assert size == pytest.approx(volume(triangles(save_wing(SHAPED, "stl"))), rel=0.01)
+
+
+def test_the_search_beats_a_fixed_batch_of_the_same_size():
+    def simulate(designs):
+        return designs.assign(drag=pretend_drag(designs), lift_centre=0.42 + 0.004 * designs["twist_tip"])
+
+    seen = simulate(spread_out(8, seed=1))
+    while len(seen) < 16:
+        seen = pd.concat([seen, simulate(worth_trying(seen, 0.41))], ignore_index=True)
+    batch = simulate(spread_out(16, seed=1))
+    found, guessed = (allowed(wings, 0.41)["drag"].min() for wings in (seen, batch))
+    assert found < 93 < guessed  # the lowest possible is 90
