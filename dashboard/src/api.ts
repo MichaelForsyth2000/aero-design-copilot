@@ -86,6 +86,28 @@ export async function getImprovement(sizes: Sizes, signal: AbortSignal): Promise
   return reply.json()
 }
 
+export type Step = {
+  tool: 'predict_car' | 'find_lower_drag' | 'find_simulated_cars' | 'look_up_results' | 'show_car'
+  worked: boolean
+}
+
+export type ChatReply = {
+  chat: string // which conversation this belongs to
+  text: string
+  sizes: Sizes | null // the design the copilot wants to show
+  unsupported: string[] // numbers in the text that no tool returned
+  steps: Step[]
+}
+
+export async function sendMessage(text: string, sizes: Sizes, chat?: string): Promise<ChatReply> {
+  const reply = await ask('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, sizes, chat }),
+  })
+  return reply.json()
+}
+
 export const saveLink = (sizes: Sizes, kind: 'stl' | 'step') =>
   `/api/save/car.${kind}?${new URLSearchParams(SIZES.map((size) => [size, String(sizes[size])]))}`
 

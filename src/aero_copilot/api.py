@@ -4,35 +4,33 @@ Start it from the project folder with:
     uvicorn --factory aero_copilot.api:make_app
 """
 
-from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
+from uuid import uuid4
 
-import numpy as np
 import pandas as pd
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from aero_copilot.airflow import X, Z, load_airflow
+from aero_copilot.car_model import CarModel
 from aero_copilot.cars import load_cars
+from aero_copilot.copilot import Conversation, explain
 from aero_copilot.export import FORMATS, save_car
-from aero_copilot.optimise import lowest_drag, volume, with_angles
 from aero_copilot.shape import SIZES, CarShape, blend_corners, build_mesh
-from aero_copilot.simple_models import MEASUREMENTS, fit, make_models
-from aero_copilot.trust import Familiarity, RangePredictor
 from aero_copilot.upload import (
     CLOSE_ENOUGH, best_way_round, compare_with_body, inside_limits, place, read_file, tidy,
     to_metres,
 )
 
-MODEL = "Smooth curve"  # the best simple model in step 3
 RANGE_CHECK = Path("results/error_ranges.csv")
 NETWORK = Path("models/network_full.pt")
 NETWORK_ERRORS = Path("results/network.csv")
 PAGE = Path("dashboard/dist")
 BIGGEST_FILE = 50_000_000  # bytes
+MOST_CHATS = 20  # older ones are forgotten
 
 
 class Sizes(BaseModel):
@@ -44,6 +42,14 @@ class Sizes(BaseModel):
     nose_diameter: float
     slant_length: float
     slant_height: float
+
+
+class Message(BaseModel):
+    """What the chat sends: some text, and the design on the screen."""
+
+    text: str = Field(min_length=1, max_length=2000)
+    sizes: Sizes
+    chat: str | None = None  # empty for the first message
 
 
 UpWay = Annotated[int | None, Query(ge=0, le=5)]
@@ -58,11 +64,6 @@ def drawing(vertices, triangles, pressure):
         # One number per triangle corner, so colours can change sharply at an edge
         "pressure": None if pressure is None else pressure.round(3).tolist(),
     }
-
-
-def measure(shape):
-    """The eight measurements the simple models were trained on, as a one-row table."""
-    return with_angles(pd.DataFrame([asdict(shape)]))[MEASUREMENTS]
 
 
 def range_check():
@@ -100,16 +101,12 @@ def pressure_error():
     return float(errors.iloc[0]) if len(errors) else None
 
 
-def make_app(cars=None, network=None):
+def make_app(cars=None, network=None, claude=None):
     if cars is None:
         cars, network = load_cars(), load_network()
-    cars = cars.dropna()  # car 500 has no published shape
-    models = {
-        target: RangePredictor(fit(make_models()[MODEL], cars, target)) for target in ["cd", "cl"]
-    }
-    familiarity = Familiarity(cars)
-    limits = cars[SIZES].agg(["min", "max", "median"])
-    spread = cars[SIZES].std()
+    model = CarModel(cars)
+    cars, limits = model.cars, model.limits
+    chats = {}
 
     app = FastAPI(title="Aero design copilot")
 
@@ -137,14 +134,31 @@ def make_app(cars=None, network=None):
     @app.post("/api/improve")
     def improve(sizes: Sizes):
         """The lowest-drag car found with at least as much space inside as this one."""
-        row = measure(checked(sizes))
-        start = row[SIZES].clip(limits.loc["min"], limits.loc["max"], axis=1)
-        found = lowest_drag(models["cd"], limits, volume(start).iloc[0], familiarity, start.iloc[0])
+        shape = checked(sizes)
+        found = model.improve(shape)
         return {
-            "sizes": found[SIZES].iloc[0].to_dict(),
-            "before": float(models["cd"](row)[0][0]),
-            "after": float(models["cd"](found)[0][0]),
+            "sizes": found,
+            "before": model.predict(shape)["cd"],
+            "after": model.predict(CarShape(**found))["cd"],
         }
+
+    @app.post("/api/chat")
+    def chat(message: Message):
+        """Answer a plain-English request, using the same model as the sliders."""
+        shape = checked(message.sizes)
+        try:
+            # A chat from before the server restarted starts again
+            talk = chats.get(message.chat) or Conversation(model, claude)
+            answer = talk.ask(message.text, shape)
+        except Exception as error:
+            if (reason := explain(error)) is None:
+                raise
+            raise HTTPException(502, reason)
+        name = message.chat if message.chat in chats else uuid4().hex
+        chats[name] = talk
+        for old in list(chats)[:-MOST_CHATS]:
+            del chats[old]
+        return {"chat": name, **answer}
 
     @app.get("/api/save/car.{kind}")
     def save(kind: str, sizes: Annotated[Sizes, Query()]):
@@ -160,20 +174,9 @@ def make_app(cars=None, network=None):
     def predict(sizes: Sizes):
         """Drag, lift and the 3D shape of one design."""
         shape = checked(sizes)
-        row = measure(shape)
         vertices, triangles = build_mesh(shape)
-        gaps = ((cars[SIZES] - row[SIZES].iloc[0]) / spread).pow(2).sum(axis=1)
-        drag, lift = ([float(value[0]) for value in models[target](row)] for target in ["cd", "cl"])
         pressure = network(vertices, triangles)[0] if network else None
-        return {
-            "cd": drag[0],
-            "cl": lift[0],
-            "cd_range": drag[1:],
-            "cl_range": lift[1:],
-            "unusual": bool(familiarity.unusual(row)[0]),
-            "slant_angle": float(shape.slant_angle),
-            "closest_car": int(gaps.idxmin()),
-        } | drawing(vertices, triangles, pressure)
+        return model.predict(shape) | drawing(vertices, triangles, pressure)
 
     def predict_file(name, data, up, turns):
         vertices, triangles = read_file(name, data)

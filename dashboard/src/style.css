@@ -120,7 +120,8 @@ button.main:disabled { background: #6d8fb5; border-color: #6d8fb5; }
 button:hover, select:hover { border-color: #8c98a4; }
 button:active { background: #edf1f4; }
 
-.view { position: relative; min-width: 0; background: #e9edf1; }
+.centre { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.view { position: relative; flex: 1; min-height: 0; background: #e9edf1; }
 .view canvas { cursor: grab; }
 .view canvas:active { cursor: grabbing; }
 .air {
@@ -167,6 +168,29 @@ button:active { background: #edf1f4; }
   border-radius: 6px;
 }
 
+.chat { padding: 12px 20px 14px; border-top: 1px solid var(--line); }
+p.chat { color: var(--muted); font-size: 13px; }
+.log { height: 34vh; padding-bottom: 12px; overflow-y: auto; overflow-wrap: anywhere; }
+.log article { max-width: 72ch; }
+.log article + article { margin-top: 20px; }
+.question { font-weight: 650; margin-bottom: 4px; }
+.answer { white-space: pre-line; }
+.steps { display: flex; align-items: center; gap: 12px; margin-top: 6px; font-size: 13px; color: var(--muted); }
+.steps button { height: 28px; font-size: 13px; }
+.log .warning { margin-top: 8px; }
+.examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.examples button { height: 30px; font-size: 13px; }
+.chat form { display: grid; grid-template-columns: 1fr 76px; gap: 8px; }
+.chat input {
+  font: inherit;
+  height: 34px;
+  min-width: 0;
+  padding: 0 10px;
+  border: 1px solid #c3ccd4;
+  border-radius: 6px;
+}
+.chat input::placeholder { color: var(--muted); }
+
 .side { border-left: 1px solid var(--line); padding: 20px; overflow-y: auto; }
 .results { margin-bottom: 30px; }
 table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
@@ -178,8 +202,8 @@ tbody td { font-variant-numeric: tabular-nums; font-size: 16px; }
 tbody td:nth-child(2) { font-weight: 650; }
 
 .range { display: block; font-weight: 400; font-size: 13px; color: var(--muted); white-space: nowrap; }
-.results .warning {
-  margin-bottom: 12px;
+.results .warning { margin-bottom: 12px; }
+.warning {
   padding: 10px 12px;
   color: #7a2a06;
   background: #fdeee6;

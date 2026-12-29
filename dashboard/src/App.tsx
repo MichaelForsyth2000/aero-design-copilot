@@ -2,6 +2,7 @@ import { useEffect, useState, type ComponentType } from 'react'
 import type { Airflow } from './airflow'
 import { getAirflow, getImprovement, getPrediction, getStart, pickSizes, sendFile, SIZES } from './api'
 import type { Car, Drawing, Improvement, Placing, Prediction, Size, Sizes, Start, Upload } from './api'
+import { Chat } from './Chat'
 import { ExploreChart } from './ExploreChart'
 import { GuessResults, Results } from './Results'
 import { Sliders } from './Sliders'
@@ -194,41 +195,57 @@ export function App({ view: View }: Props) {
           onRemove={startAfresh}
         />
       </Sliders>
-      <section className="view" aria-label="3D view">
-        {shown && <View prediction={shown} air={shownAir} />}
-        {prediction && !guess && (
-          <div className="air">
-            <button type="button" onClick={airCar ? () => setAirCar(undefined) : showAir}>
-              {airCar ? 'Hide airflow' : `Show airflow of car ${prediction.closest_car}`}
-            </button>
-            {airCar && !shownAir && <p>Loading the airflow of car {airCar.run}</p>}
-            {airProblem && <p role="alert">{airProblem}</p>}
-            {shownAir && (
-              <>
-                <p>Average airflow through the middle of car {shownAir.run}, from its simulation</p>
-                <p className="scale speeds">Still air <span /> Full speed</p>
-              </>
-            )}
-          </div>
-        )}
-        {shown?.pressure && !shownAir && (
-          <div className="pressure">
-            <p>Air pressure on the car, predicted by the 3D network</p>
-            <p className="scale">Suction <span /> Push</p>
-            {start.pressure_error !== null && !guess && (
-              <p>
-                On random cars it had not seen, it was typically off by{' '}
-                {(start.pressure_error * 100).toFixed(0)}%.
-              </p>
-            )}
-          </div>
-        )}
-        {problem && (
-          <p className="problem" role="alert">
-            This design could not be predicted: {problem}. The last good one is still shown.
+      <div className="centre">
+        <section className="view" aria-label="3D view">
+          {shown && <View prediction={shown} air={shownAir} />}
+          {prediction && !guess && (
+            <div className="air">
+              <button type="button" onClick={airCar ? () => setAirCar(undefined) : showAir}>
+                {airCar ? 'Hide airflow' : `Show airflow of car ${prediction.closest_car}`}
+              </button>
+              {airCar && !shownAir && <p>Loading the airflow of car {airCar.run}</p>}
+              {airProblem && <p role="alert">{airProblem}</p>}
+              {shownAir && (
+                <>
+                  <p>Average airflow through the middle of car {shownAir.run}, from its simulation</p>
+                  <p className="scale speeds">Still air <span /> Full speed</p>
+                </>
+              )}
+            </div>
+          )}
+          {shown?.pressure && !shownAir && (
+            <div className="pressure">
+              <p>Air pressure on the car, predicted by the 3D network</p>
+              <p className="scale">Suction <span /> Push</p>
+              {start.pressure_error !== null && !guess && (
+                <p>
+                  On random cars it had not seen, it was typically off by{' '}
+                  {(start.pressure_error * 100).toFixed(0)}%.
+                </p>
+              )}
+            </div>
+          )}
+          {problem && (
+            <p className="problem" role="alert">
+              This design could not be predicted: {problem}. The last good one is still shown.
+            </p>
+          )}
+        </section>
+        {guess ? (
+          <p className="chat">
+            The copilot only knows designs made with the sliders. Remove your file to use it.
           </p>
+        ) : (
+          <Chat
+            sizes={sizes}
+            onShow={(found) => {
+              startAfresh()
+              setSizes(found)
+              setAirCar(undefined)
+            }}
+          />
         )}
-      </section>
+      </div>
       <div className="side">
         {guess ? (
           <GuessResults guess={guess} />

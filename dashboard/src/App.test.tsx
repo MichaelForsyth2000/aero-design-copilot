@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { buildStreaks, follow, type Airflow } from './airflow'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { SIZES, type Sizes } from './api'
@@ -29,6 +29,18 @@ const server = vi.fn(async (path: string, options?: RequestInit) => {
     const start = JSON.parse(String(options?.body)) as Sizes
     if (start.length > 290) return Response.json({ detail: 'something broke' }, { status: 500 })
     return Response.json({ sizes: { ...start, width: 150 }, before: 0.2, after: 0.15 })
+  }
+  if (path === '/api/chat') {
+    const { text, sizes, chat } = JSON.parse(String(options?.body))
+    if (text === 'break') return Response.json({ detail: 'no sign-in was found' }, { status: 502 })
+    const wide = text === 'make it wider'
+    return Response.json({
+      chat: chat ?? 'first',
+      text: chat ? `Still in the ${chat} chat.` : 'The drag is 0.280.',
+      sizes: wide ? { ...sizes, width: 280 } : null,
+      unsupported: text === 'guess' ? ['0.280'] : [],
+      steps: [{ tool: 'predict_car', worked: true }],
+    })
   }
   if (path.startsWith('/api/upload')) {
     const query = new URL(path, 'http://test').searchParams
@@ -195,4 +207,44 @@ test('a search that fails says so', async () => {
   fireEvent.click(screen.getByText('Find lower drag'))
   expect((await screen.findByRole('alert')).textContent).toContain('something broke')
   screen.getByText('Find lower drag')
+})
+
+const askCopilot = async (text: string) => {
+  fireEvent.change(await screen.findByLabelText('Ask the copilot'), { target: { value: text } })
+  fireEvent.click(screen.getByText('Send'))
+}
+
+test('the copilot answers and puts its design on the sliders', async () => {
+  open()
+  await askCopilot('make it wider')
+  await screen.findByText('The drag is 0.280.')
+  screen.getByText('Copilot predicted a design')
+  await waitFor(() =>
+    expect(screen.getByLabelText<HTMLInputElement>(/^Width/).value).toBe('280'),
+  )
+  await askCopilot('and now?')
+  await screen.findByText('Still in the first chat.')
+})
+
+test('a slider moved while the copilot works stays where it was put', async () => {
+  open()
+  await askCopilot('make it wider')
+  fireEvent.change(screen.getByLabelText(/^Width/), { target: { value: '150' } })
+  const show = await screen.findByText('Show this design')
+  expect(screen.getByLabelText<HTMLInputElement>(/^Width/).value).toBe('150')
+  fireEvent.click(show)
+  expect(screen.getByLabelText<HTMLInputElement>(/^Width/).value).toBe('280')
+})
+
+test('numbers that no tool returned are pointed out', async () => {
+  open()
+  await askCopilot('guess')
+  await screen.findByText(/^Do not rely on 0.280/)
+})
+
+test('a failed message can be sent again', async () => {
+  open()
+  await askCopilot('break')
+  expect((await screen.findByRole('alert')).textContent).toContain('no sign-in was found')
+  expect(screen.getByLabelText<HTMLInputElement>('Ask the copilot').value).toBe('break')
 })
