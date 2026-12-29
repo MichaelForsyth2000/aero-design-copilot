@@ -1,0 +1,5 @@
+test,designs,typical_error,straight_line_error,bias,ranking,inside_range,surprises,passed
+Random designs,140,1.8723,17.2523,-0.4606,0.9957,0.8786,0.0357,True
+Lowest results,28,0.6516,18.0756,-0.5719,0.803,1.0,0.0,True
+Highest results,28,7.5445,48.484,-7.09,0.9502,0.75,0.25,False
+Unusual designs,28,5.5744,31.7064,-4.9059,0.983,0.8571,0.1071,False

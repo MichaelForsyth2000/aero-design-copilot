@@ -21,9 +21,9 @@ from aero_copilot.cars import SHAPE
 MEASUREMENTS = list(SHAPE.values())
 
 
-def make_models():
+def make_models(columns=MEASUREMENTS):
     # One length scale per measurement, so the model can learn which ones matter
-    curve = ConstantKernel() * Matern([1.0] * len(MEASUREMENTS), nu=2.5) + WhiteKernel()
+    curve = ConstantKernel() * Matern([1.0] * len(columns), nu=2.5) + WhiteKernel()
     return {
         "Average": DummyRegressor(),  # always guesses the average training car
         "Straight line": make_pipeline(StandardScaler(), RidgeCV()),
@@ -37,11 +37,11 @@ def make_models():
     }
 
 
-def fit(model, cars, target):
+def fit(model, cars, target, columns=MEASUREMENTS):
     with warnings.catch_warnings():
         # The curve model warns when a measurement turns out not to matter, which is fine
         warnings.simplefilter("ignore", ConvergenceWarning)
-        return model.fit(cars[MEASUREMENTS], cars[target])
+        return model.fit(cars[columns], cars[target])
 
 
 def score(actual, predicted):

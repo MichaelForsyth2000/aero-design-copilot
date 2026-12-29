@@ -46,14 +46,15 @@ class RangePredictor:
 class Familiarity:
     """Knows which shapes are close to the simulated cars and which are out on their own."""
 
-    def __init__(self, cars):
-        self.middle, self.spread = cars[SIZES].mean(), cars[SIZES].std()
+    def __init__(self, cars, columns=SIZES):
+        self.columns = columns
+        self.middle, self.spread = cars[columns].mean(), cars[columns].std()
         self.search = NearestNeighbors(n_neighbors=NEIGHBOURS).fit(self.scale(cars))
         # Only one simulated car in a hundred is further from its neighbours than this
         self.limit = np.quantile(self.search.kneighbors()[0][:, -1], 0.99)
 
     def scale(self, cars):
-        return ((cars[SIZES] - self.middle) / self.spread).to_numpy()
+        return ((cars[self.columns] - self.middle) / self.spread).to_numpy()
 
     def unusual(self, cars):
         return self.search.kneighbors(self.scale(cars))[0][:, -1] > self.limit
