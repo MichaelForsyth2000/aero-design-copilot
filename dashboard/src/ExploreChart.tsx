@@ -125,7 +125,11 @@ export function ExploreChart({ cars, design, onPick }: Props) {
           </div>
         )}
       </div>
-      <p>Select a dot to load that car.</p>
+      <p>
+        Select a dot to load that car. The simulations are{' '}
+        <a href="https://huggingface.co/datasets/neashton/ahmedml">AhmedML</a> by Ashton et al.,{' '}
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.
+      </p>
     </section>
   )
 }

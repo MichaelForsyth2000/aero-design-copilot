@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { buildStreaks, follow, type Airflow } from './airflow'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { SIZES, type Sizes } from './api'
+import { SIZES, type Sizes, type Start } from './api'
 import { App } from './App'
+import type { Backend } from './backend'
 import { nearest } from './nearest'
 import { pressureColour } from './pressure'
 
@@ -247,4 +248,44 @@ test('a failed message can be sent again', async () => {
   await askCopilot('break')
   expect((await screen.findByRole('alert')).textContent).toContain('no sign-in was found')
   expect(screen.getByLabelText<HTMLInputElement>('Ask the copilot').value).toBe('break')
+})
+
+test('the public page works without a server or a copilot', async () => {
+  let paint = (_: number[]) => {}
+  const saveStl = vi.fn()
+  const drawn: (number[] | null | undefined)[] = []
+  const offline: Backend = {
+    help: '',
+    getStart: async () => ({
+      ...start, airflow_cars: [8], recorded: [{ question: 'Is it fast?', answer: 'I cannot say.' }],
+    }) as unknown as Start,
+    getPrediction: async (sizes) => {
+      if (sizes.slant_height > 280) throw new Error('the rear slope drops lower than the floor')
+      return {
+        cd: sizes.width / 1000, cl: 0, cd_range: [0, 1], cl_range: [0, 1], unusual: false,
+        slant_angle: 30, closest_car: 7, vertices: [], triangles: [], pressure: null,
+      }
+    },
+    getPressure: () => new Promise((done) => { paint = done }),
+    getImprovement: async (sizes) => ({ sizes, before: 0.2, after: 0.2 }),
+    sendFile: async () => { throw new Error('this page can only read STL files') },
+    getAirflow: async (run, grid) => ({ run, grid, velocity: new Float32Array(12) }),
+    saveStl,
+  }
+  render(<App backend={offline} view={({ prediction }) => (drawn.push(prediction.pressure), null)} />)
+  // The drag does not wait for the colours
+  await screen.findByText('0.200')
+  screen.getByText('Working out the pressure on this shape.')
+  paint([0.5])
+  await screen.findByText(/typically off by 12%/)
+  expect(drawn.at(-1)).toEqual([0.5])
+  // Only cars whose airflow was saved are offered
+  screen.getByText('Show airflow of car 8')
+  fireEvent.click(screen.getByText('Is it fast?'))
+  screen.getByText('I cannot say.')
+  expect(screen.queryByLabelText('Ask the copilot')).toBeNull()
+  fireEvent.click(screen.getByText('Save this shape as STL'))
+  expect(saveStl).toHaveBeenCalledOnce()
+  choose('car.step')
+  expect((await screen.findByRole('alert')).textContent).toContain('can only read STL')
 })

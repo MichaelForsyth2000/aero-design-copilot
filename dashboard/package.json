@@ -2,10 +2,13 @@
   "name": "aero-dashboard",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12" },
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:public": "tsc --noEmit && vite build --mode public --base ./ --outDir dist-public",
     "test": "vitest run"
   },
   "dependencies": {
@@ -20,6 +23,7 @@
   "devDependencies": {
     "@testing-library/react": "^16.3.3",
     "@types/d3-scale": "^4.0.9",
+    "@types/node": "^24.19.5",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.188.0",

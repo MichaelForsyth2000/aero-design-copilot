@@ -134,10 +134,13 @@ function Halves({ shown, y, slice }: { shown: ShownWing; y: number[]; slice: num
 
 export type WingViewProps = { shown: ShownWing; y: number[]; slice: number }
 
+// A phone held upright is narrow, so stand further back to fit both wing tips in
+const FROM = [-3.6, 3.9, 1.5].map((x) => x * (window.innerWidth < 700 ? 1.55 : 1)) as [number, number, number]
+
 export function WingView(props: WingViewProps) {
   return (
     <>
-      <Canvas camera={{ position: [-3.6, 3.9, 1.5], fov: 32 }} dpr={[1, 2]} frameloop="demand">
+      <Canvas camera={{ position: FROM, fov: 32 }} dpr={[1, 2]} frameloop="demand">
         <color attach="background" args={['#e9edf1']} />
         <hemisphereLight args={['#ffffff', '#9aa5b1', 2]} />
         <directionalLight position={[-2, 5, -2]} intensity={1.5} />
@@ -145,7 +148,7 @@ export function WingView(props: WingViewProps) {
           <Halves {...props} />
           <Arrow position={[-0.7, 0, 0]} scale={1.8} />
         </group>
-        <OrbitControls makeDefault minDistance={0.8} maxDistance={7} />
+        <OrbitControls makeDefault minDistance={0.8} maxDistance={10} />
       </Canvas>
       <p className="hint">Drag to turn, scroll to zoom. The arrow shows which way the air blows.</p>
     </>

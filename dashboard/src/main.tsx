@@ -6,8 +6,11 @@ import { Dashboard } from './Dashboard'
 import './style.css'
 import { WingView } from './WingView'
 
+// "npm run build:public" makes the version with no server behind it. Other builds leave that code out
+const backend = import.meta.env.MODE === 'public' ? await import('./browser/backend') : undefined
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Dashboard carView={CarView} wingView={WingView} />
+    <Dashboard backend={backend} carView={CarView} wingView={WingView} />
   </StrictMode>,
 )

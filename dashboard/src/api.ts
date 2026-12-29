@@ -19,11 +19,16 @@ export type AirflowGrid = {
   rows: number
 }
 
+/** A question the copilot was asked in testing, and what it said. */
+export type Recorded = { question: string; answer: string }
+
 export type Start = {
   limits: Record<Size, { min: number; max: number; median: number }>
   range_check: Record<string, number> | null // share of unseen cars inside their drag range
   pressure_error: number | null
   airflow_grid: AirflowGrid
+  airflow_cars?: number[] // only on the public page, which has the airflow of a few cars
+  recorded?: Recorded[]
   cars: Car[]
 }
 
@@ -50,6 +55,7 @@ export type Placing = { up: number; turns: number }
 type Common = Placing & { shrunk: boolean; gap: number } // gap to the closest car body, in mm
 export type Upload = Common & ({ sizes: Sizes; guess: null } | { sizes: null; guess: Guess })
 
+export const help: string = 'Start the Python server, then reload this page.'
 const SILENT = 'the prediction server is not answering'
 
 async function ask(path: string, options?: RequestInit): Promise<Response> {

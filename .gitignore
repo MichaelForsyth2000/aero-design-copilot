@@ -8,3 +8,4 @@ data/
 models/
 node_modules/
 dist/
+dist-public/

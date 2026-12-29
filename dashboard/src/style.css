@@ -10,6 +10,7 @@
   color: var(--ink);
   background: #fff;
   accent-color: var(--blue);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -18,6 +19,7 @@
 
 h1 { font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
 h2 { font-size: 15px; font-weight: 650; margin-bottom: 12px; }
+section > p a { color: #1f6fc9; text-underline-offset: 3px; }
 section > p { color: var(--muted); font-size: 13px; }
 
 .app {
@@ -35,6 +37,8 @@ header {
   padding: 0 20px;
   border-bottom: 1px solid var(--line);
 }
+header p { color: var(--muted); font-size: 13px; }
+header > a { margin-left: auto; white-space: nowrap; font-size: 13px; color: #1f6fc9; text-underline-offset: 3px; }
 nav { display: flex; align-self: stretch; gap: 20px; }
 nav a {
   display: grid;
@@ -131,9 +135,11 @@ button.main:disabled { background: #6d8fb5; border-color: #6d8fb5; }
 .save a { color: #1f6fc9; text-underline-offset: 3px; }
 button:hover, select:hover { border-color: #8c98a4; }
 button:active { background: #edf1f4; }
+button:not(:disabled):active { transform: scale(0.97); }
+button { transition: transform 140ms var(--ease-out), border-color 140ms ease, background-color 140ms ease; }
 
-.centre { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.view { position: relative; flex: 1; min-height: 0; background: #e9edf1; }
+.centre { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; }
+.view { position: relative; flex: 1 0 300px; min-height: 0; background: #e9edf1; }
 .view canvas { cursor: grab; }
 .view canvas:active { cursor: grabbing; }
 .air {
@@ -181,6 +187,17 @@ button:active { background: #edf1f4; }
 }
 
 .chat { padding: 12px 20px 14px; border-top: 1px solid var(--line); }
+section.chat h2 { margin-bottom: 4px; font-size: 14px; }
+section.chat .examples { margin: 10px 0 0; }
+.examples [aria-expanded='true'] { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+section.chat > .answer {
+  max-width: 80ch;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--ink);
+  transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out);
+  @starting-style { opacity: 0; transform: translateY(6px); }
+}
 p.chat { color: var(--muted); font-size: 13px; }
 .log { height: 34vh; padding-bottom: 12px; overflow-y: auto; overflow-wrap: anywhere; }
 .log article { max-width: 72ch; }
@@ -191,7 +208,7 @@ p.chat { color: var(--muted); font-size: 13px; }
 .steps button { height: 28px; font-size: 13px; }
 .log .warning { margin-top: 8px; }
 .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.examples button { height: 30px; font-size: 13px; }
+.examples button { height: auto; min-height: 30px; padding-block: 4px; font-size: 13px; text-align: left; }
 .chat form { display: grid; grid-template-columns: 1fr 76px; gap: 8px; }
 .chat input {
   font: inherit;
@@ -310,6 +327,7 @@ circle.design { fill: var(--orange); stroke-width: 2; }
 }
 
 @media (max-width: 1180px) {
+  header p { display: none; }
   .app { grid-template: 530px auto / 272px minmax(0, 1fr); height: auto; }
   .side {
     grid-column: 1 / -1;
@@ -321,9 +339,22 @@ circle.design { fill: var(--orange); stroke-width: 2; }
   }
 }
 @media (max-width: 700px) {
-  .app { grid-template: auto / minmax(0, 1fr); }
-  .centre { grid-row: 1; }
-  .view { flex: none; height: 320px; }
-  .side { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .sliders { border-right: 0; }
+  header { gap: 16px; padding-inline: 16px; }
+  h1 { white-space: nowrap; font-size: 15px; }
+  /* One column, with the drag straight under the car and before the sliders that change it */
+  .app { display: flex; flex-direction: column; }
+  .app .centre, .app .side { display: contents; }
+  .view { order: 1; flex: none; height: 430px; }
+  .sliders { order: 3; border-right: 0; border-top: 1px solid var(--line); }
+  .replay, .side > * { order: 4; }
+  .side > section { margin: 0; padding: 20px; }
+  .side > .results { order: 2; }
+  .chat { order: 5; }
+  .hint { display: none; }
+  .pressure { inset: auto 12px 12px; max-width: none; }
+  .air { left: 12px; top: 12px; max-width: calc(100% - 24px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled):active { transform: none; }
+  section.chat > .answer { transition-property: opacity; }
 }

@@ -1,21 +1,39 @@
-import { useEffect, useState, type ComponentType } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import type { Airflow } from './airflow'
-import { getAirflow, getImprovement, getPrediction, getStart, pickSizes, sendFile, SIZES } from './api'
+import * as server from './api'
+import { pickSizes, SIZES } from './api'
 import type { Car, Drawing, Improvement, Placing, Prediction, Size, Sizes, Start, Upload } from './api'
+import type { Backend } from './backend'
 import { Chat } from './Chat'
 import { ExploreChart } from './ExploreChart'
+import { RecordedChat } from './Recorded'
 import { GuessResults, Results } from './Results'
 import { Sliders } from './Sliders'
 import { YourFile } from './YourFile'
 
-type Props = { view: ComponentType<{ prediction: Drawing; air?: Airflow }> }
+type Props = {
+  view: ComponentType<{ prediction: Drawing; air?: Airflow }>
+  backend?: Backend
+}
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
 const middle = (start: Start) =>
   Object.fromEntries(SIZES.map((size) => [size, start.limits[size].median])) as Sizes
 
-export function App({ view: View }: Props) {
+/** The simulated car most like this design, out of the ones whose airflow is available. */
+function closestWithAir(start: Start, sizes: Sizes) {
+  const gap = (car: Car) =>
+    SIZES.reduce((sum, size) => {
+      const { min, max } = start.limits[size]
+      return sum + ((car[size] - sizes[size]) / (max - min)) ** 2
+    }, 0)
+  return start.cars
+    .filter((car) => start.airflow_cars!.includes(car.run))
+    .reduce((best, car) => (gap(car) < gap(best) ? car : best))
+}
+
+export function App({ view: View, backend = server }: Props) {
   const [start, setStart] = useState<Start>()
   const [sizes, setSizes] = useState<Sizes>()
   const [prediction, setPrediction] = useState<Prediction>()
@@ -32,19 +50,19 @@ export function App({ view: View }: Props) {
   const [fileProblem, setFileProblem] = useState<string>()
 
   useEffect(() => {
-    getStart()
+    backend.getStart()
       .then((reply) => {
         setStart(reply)
         setSizes(middle(reply))
       })
       .catch((error) => setProblem(message(error)))
-  }, [])
+  }, [backend])
 
   // Ask for a new prediction whenever a slider moves, and drop the one it replaces
   useEffect(() => {
     if (!sizes) return
     const request = new AbortController()
-    getPrediction(sizes, request.signal)
+    backend.getPrediction(sizes, request.signal)
       .then((reply) => {
         setPrediction(reply)
         setProblem(undefined)
@@ -53,13 +71,31 @@ export function App({ view: View }: Props) {
         if (!request.signal.aborted) setProblem(message(error))
       })
     return () => request.abort()
-  }, [sizes])
+  }, [backend, sizes])
+
+  // On the public page the pressure takes a second or so longer than the drag. Until it comes,
+  // the last colours stay on the car, which works because every car has the same triangles
+  const [colours, setColours] = useState<{ sizes: Sizes; pressure: number[] }>()
+  const [colourProblem, setColourProblem] = useState<string>()
+  useEffect(() => {
+    if (!sizes || !backend.getPressure) return
+    const request = new AbortController()
+    backend.getPressure(sizes, request.signal)
+      .then((pressure) => {
+        setColours({ sizes, pressure })
+        setColourProblem(undefined)
+      })
+      .catch((error) => {
+        if (!request.signal.aborted) setColourProblem(message(error))
+      })
+    return () => request.abort()
+  }, [backend, sizes])
 
   useEffect(() => {
     setAirProblem(undefined)
     if (!airCar || !start) return
     const request = new AbortController()
-    getAirflow(airCar.run, start.airflow_grid, request.signal)
+    backend.getAirflow(airCar.run, start.airflow_grid, request.signal)
       .then(setAir)
       .catch((error) => {
         if (request.signal.aborted) return
@@ -67,7 +103,7 @@ export function App({ view: View }: Props) {
         setAirProblem(`The airflow of car ${airCar.run} is not available: ${message(error)}.`)
       })
     return () => request.abort()
-  }, [airCar, start])
+  }, [backend, airCar, start])
 
   // The design to improve while the search runs, then what it found
   const [improving, setImproving] = useState<Sizes>()
@@ -77,7 +113,7 @@ export function App({ view: View }: Props) {
   useEffect(() => {
     if (!improving) return
     const request = new AbortController()
-    getImprovement(improving, request.signal)
+    backend.getImprovement(improving, request.signal)
       .then((reply) => {
         if (request.signal.aborted) return
         setSizes(reply.sizes)
@@ -90,12 +126,12 @@ export function App({ view: View }: Props) {
         setImproving(undefined)
       })
     return () => request.abort()
-  }, [improving])
+  }, [backend, improving])
 
   useEffect(() => {
     if (!asked) return
     const request = new AbortController()
-    sendFile(asked.file, request.signal, asked.placing)
+    backend.sendFile(asked.file, request.signal, asked.placing)
       .then((reply) => {
         if (request.signal.aborted) return
         setUpload(reply)
@@ -110,14 +146,19 @@ export function App({ view: View }: Props) {
         setFileProblem(message(error))
       })
     return () => request.abort()
-  }, [asked])
+  }, [backend, asked])
+
+  const coloured = useMemo(
+    () => (prediction && colours ? { ...prediction, pressure: colours.pressure } : prediction),
+    [prediction, colours],
+  )
 
   if (!start || !sizes) {
     return (
       <main className="waiting">
         {problem ? (
           <p role="alert">
-            Could not load the cars: {problem}. Start the Python server, then reload this page.
+            Could not load the cars: {problem}. {backend.help}
           </p>
         ) : (
           <p>Loading the simulated cars</p>
@@ -143,16 +184,19 @@ export function App({ view: View }: Props) {
   const load = (car: Car) => {
     startAfresh()
     setSizes(pickSizes(car))
-    if (airCar) setAirCar(car)
+    if (airCar) setAirCar(start.airflow_cars?.includes(car.run) === false ? undefined : car)
   }
   const showAir = () => {
     startAfresh()
-    const car = start.cars.find((car) => car.run === prediction?.closest_car)!
-    setSizes(pickSizes(car))
-    setAirCar(car)
+    setSizes(pickSizes(airReady!))
+    setAirCar(airReady)
   }
   const guess = upload?.guess ?? undefined
-  const shown: Drawing | undefined = guess ?? prediction
+  const shown: Drawing | undefined = guess ?? coloured
+  const waitingForColours = !guess && backend.getPressure !== undefined && colours?.sizes !== sizes
+  const airReady = start.airflow_cars
+    ? closestWithAir(start, sizes)
+    : start.cars.find((car) => car.run === prediction?.closest_car)
   const shownAir = air?.run === airCar?.run ? air : undefined
 
   return (
@@ -188,6 +232,7 @@ export function App({ view: View }: Props) {
           }}
           onPlace={(placing) => asked && setAsked({ ...asked, placing })}
           onRemove={startAfresh}
+          onSaveStl={backend.saveStl && (() => backend.saveStl!(sizes))}
         />
       </Sliders>
       <div className="centre">
@@ -196,7 +241,7 @@ export function App({ view: View }: Props) {
           {prediction && !guess && (
             <div className="air">
               <button type="button" onClick={airCar ? () => setAirCar(undefined) : showAir}>
-                {airCar ? 'Hide airflow' : `Show airflow of car ${prediction.closest_car}`}
+                {airCar ? 'Hide airflow' : `Show airflow of car ${airReady!.run}`}
               </button>
               {airCar && !shownAir && <p>Loading the airflow of car {airCar.run}</p>}
               {airProblem && <p role="alert">{airProblem}</p>}
@@ -208,14 +253,17 @@ export function App({ view: View }: Props) {
               )}
             </div>
           )}
-          {shown?.pressure && !shownAir && (
+          {(shown?.pressure || waitingForColours) && !shownAir && (
             <div className="pressure">
               <p>Air pressure on the car, predicted by the 3D network</p>
               <p className="scale">Suction <span /> Push</p>
               {start.pressure_error !== null && !guess && (
                 <p>
-                  On random cars it had not seen, it was typically off by{' '}
-                  {(start.pressure_error * 100).toFixed(0)}%.
+                  {colourProblem && !problem
+                    ? `The colours are not available: ${colourProblem}.`
+                    : waitingForColours && !problem
+                      ? 'Working out the pressure on this shape.'
+                      : `On random cars it had not seen, it was typically off by ${(start.pressure_error * 100).toFixed(0)}%.`}
                 </p>
               )}
             </div>
@@ -226,7 +274,9 @@ export function App({ view: View }: Props) {
             </p>
           )}
         </section>
-        {guess ? (
+        {start.recorded ? (
+          <RecordedChat answers={start.recorded} />
+        ) : guess ? (
           <p className="chat">
             The copilot only knows designs made with the sliders. Remove your file to use it.
           </p>

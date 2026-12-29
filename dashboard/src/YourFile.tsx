@@ -10,9 +10,10 @@ type Props = {
   onChoose: (file: File) => void
   onPlace: (placing: Placing) => void
   onRemove: () => void
+  onSaveStl?: () => void // only on the public page, which cannot read or write STEP files
 }
 
-export function YourFile({ sizes, name, upload, loading, problem, onChoose, onPlace, onRemove }: Props) {
+export function YourFile({ sizes, name, upload, loading, problem, onChoose, onPlace, onRemove, onSaveStl }: Props) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <div className="your-file">
@@ -20,7 +21,7 @@ export function YourFile({ sizes, name, upload, loading, problem, onChoose, onPl
       <input
         ref={input}
         type="file"
-        accept=".stl,.step,.stp"
+        accept={onSaveStl ? '.stl' : '.stl,.step,.stp'}
         aria-label="STL or STEP file"
         hidden
         onChange={(event) => {
@@ -30,7 +31,7 @@ export function YourFile({ sizes, name, upload, loading, problem, onChoose, onPl
         }}
       />
       <button type="button" disabled={loading} onClick={() => input.current?.click()}>
-        Open STL or STEP file
+        {onSaveStl ? 'Open STL file' : 'Open STL or STEP file'}
       </button>
       <div aria-live="polite">
         {loading && <p>Reading {name}</p>}
@@ -62,7 +63,10 @@ export function YourFile({ sizes, name, upload, loading, problem, onChoose, onPl
           <button type="button" onClick={onRemove}>Remove</button>
         </div>
       )}
-      {!upload?.guess && (
+      {!upload?.guess && onSaveStl && (
+        <button type="button" onClick={onSaveStl}>Save this shape as STL</button>
+      )}
+      {!upload?.guess && !onSaveStl && (
         <p className="save">
           Save this shape as
           <a href={saveLink(sizes, 'stl')} download>STL</a>
