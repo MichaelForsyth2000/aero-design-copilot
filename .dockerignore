@@ -1,0 +1,17 @@
+# Send only what the images copy, and never the .env file with the password in it
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src
+!scripts
+!results
+!models/network_full.pt
+!dashboard
+dashboard/node_modules
+dashboard/dist
+dashboard/dist-public
+**/__pycache__
+**/*.egg-info
+**/.DS_Store
+**/.env*

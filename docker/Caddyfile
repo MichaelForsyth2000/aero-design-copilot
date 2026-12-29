@@ -1,0 +1,5 @@
+# Puts HTTPS in front of the dashboard, so the password is never sent in the open.
+{$AERO_SITE} {
+	tls {$AERO_CERTIFICATE:internal}
+	reverse_proxy dashboard:8001
+}

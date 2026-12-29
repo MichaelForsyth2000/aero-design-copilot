@@ -5,7 +5,9 @@ __pycache__/
 .DS_Store
 .env
 data/
-models/
+models/*
+!models/network_full.pt
 node_modules/
 dist/
 dist-public/
+certificates/

@@ -1,0 +1,52 @@
+# Starts the dashboard and the simulation server:   docker compose up --build
+# See docs/deployment.md, which also covers using two machines and sharing it with a team.
+
+x-careful: &careful
+  restart: unless-stopped
+  init: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  read_only: true
+
+services:
+  dashboard:
+    <<: *careful
+    build: {context: ., dockerfile: docker/dashboard.Dockerfile}
+    image: aero-dashboard
+    environment:
+      AERO_PASSWORD: ${AERO_PASSWORD:?Choose a password of 12 characters or more and put it in .env}
+      AERO_SIMULATOR: ${AERO_SIMULATOR:-http://simulator:8002}
+      ANTHROPIC_API_KEY:  # only the chat needs it, and it can be left out
+    # 127.0.0.1 means only this computer can open it
+    ports: ["127.0.0.1:${AERO_PORT:-8001}:8001"]
+    volumes: ["airflow:/app/data/processed/airflow"]
+    tmpfs: ["/tmp:mode=1777"]
+
+  simulator:
+    <<: *careful
+    build: {context: ., dockerfile: docker/simulator.Dockerfile}
+    image: aero-simulator
+    environment:
+      AERO_PASSWORD: ${AERO_PASSWORD:?Choose a password of 12 characters or more and put it in .env}
+      AERO_CORES:  # how many cores simulations may use, or all of them if left out
+    ports: ["127.0.0.1:${AERO_SIMULATOR_PORT:-8002}:8002"]
+    shm_size: 1gb
+    volumes: ["simulations:/simulations"]
+    tmpfs: ["/tmp:mode=1777"]
+
+  # Only starts with:   docker compose --profile shared up
+  https:
+    image: caddy:2
+    profiles: [shared]
+    restart: unless-stopped
+    environment:
+      AERO_SITE: ${AERO_SITE:-localhost}
+      AERO_CERTIFICATE: ${AERO_CERTIFICATE:-internal}
+    ports: ["443:443"]
+    volumes: ["./docker/Caddyfile:/etc/caddy/Caddyfile:ro", "./certificates:/certificates:ro", "certificates:/data"]
+    depends_on: [dashboard]
+
+volumes:
+  airflow:
+  simulations:
+  certificates:

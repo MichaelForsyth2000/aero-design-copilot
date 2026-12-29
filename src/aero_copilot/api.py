@@ -19,6 +19,7 @@ from aero_copilot.car_model import CarModel
 from aero_copilot.cars import load_cars
 from aero_copilot.copilot import Conversation, explain
 from aero_copilot.export import FORMATS, save_car
+from aero_copilot.login import protect
 from aero_copilot.shape import SIZES, CarShape, blend_corners, build_mesh
 from aero_copilot.upload import (
     CLOSE_ENOUGH, best_way_round, compare_with_body, inside_limits, place, read_file, tidy,
@@ -229,6 +230,7 @@ def make_app(cars=None, network=None, claude=None):
             raise HTTPException(502, "its slice could not be downloaded") from problem
         return Response(velocity.astype("<f4").tobytes(), media_type="application/octet-stream")
 
+    protect(app)
     if PAGE.exists():  # made by "npm run build" in the dashboard folder
         app.mount("/", StaticFiles(directory=PAGE, html=True))
     return app

@@ -10,6 +10,8 @@ import pandas as pd
 import vtk
 from vtk.util.numpy_support import vtk_to_numpy
 
+from aero_copilot.remote import run_there
+
 IMAGE = "aero-su2"  # built from docker/su2.Dockerfile
 
 # Air without friction (Euler equations), flowing past half a wing beside a mirror.
@@ -68,15 +70,21 @@ def command(folder, cores, program="SU2_CFD"):
 
 
 def run(folder, settings, cores, program, result):
-    """Run one of SU2's programs in this folder, which must already hold the mesh."""
+    """Run one of SU2's programs in this folder, which must already hold the mesh.
+
+    It runs on another computer if AERO_SIMULATOR holds the address of one.
+    """
     folder = Path(folder)
     write_settings(folder, settings)
     # Old results would look like new ones if this run failed
     for old in ["history.csv", result]:
         (folder / old).unlink(missing_ok=True)
-    with open(folder / "log.txt", "w") as log:
-        ended = subprocess.run(command(folder, cores, program), cwd=folder, stdout=log, stderr=log)
-    if ended.returncode or not (folder / result).exists():
+    if address := os.environ.get("AERO_SIMULATOR"):
+        code = run_there(address, folder, program, cores)
+    else:
+        with open(folder / "log.txt", "w") as log:
+            code = subprocess.run(command(folder, cores, program), cwd=folder, stdout=log, stderr=log).returncode
+    if code or not (folder / result).exists():
         end = "\n".join((folder / "log.txt").read_text().splitlines()[-15:])
         raise RuntimeError(f"SU2 stopped early. The end of {folder}/log.txt says:\n{end}")
 
