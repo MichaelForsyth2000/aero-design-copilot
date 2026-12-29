@@ -12,6 +12,8 @@ from typing import NamedTuple
 
 import numpy as np
 from scipy.interpolate import PchipInterpolator
+from scipy.spatial import cKDTree
+from vtk.util.numpy_support import vtk_to_numpy
 
 from aero_copilot.su2 import simulate
 
@@ -342,3 +344,22 @@ def fly(folder, wing, size=Size(), cores=4, start=None, method=None):
             return Flight(1e4 * drag, abs(bending) * settings["REF_LENGTH"] / lift / HALF_SPAN)
         start = (folder, size)  # not settled yet, so carry on from here
     raise RuntimeError(f"The simulation in {folder} did not settle")
+
+
+def surface_grid(wing, size=Size()):
+    """The wing's surface as the mesh has it, shaped (outwards, around, xyz)."""
+    around = slice(size.wake, size.wake + 2 * size.chord + 1)
+    return build(wing, size)[: size.span + 1, around, 0]
+
+
+def pressure_on(grid, simulated):
+    """The simulated pressure coefficient at every point of a surface grid.
+
+    SU2 writes the points in its own order, so each one is found again by its place.
+    """
+    places = vtk_to_numpy(simulated.GetPoints().GetData())
+    pressure = vtk_to_numpy(simulated.GetPointData().GetArray("Pressure_Coefficient"))
+    gaps, nearest = cKDTree(places).query(grid)
+    if gaps.max() > 0.002:  # metres
+        raise ValueError(f"this simulation is of another wing: {1000 * gaps.max():.0f} mm away")
+    return pressure[nearest]

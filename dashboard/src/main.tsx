@@ -1,12 +1,13 @@
 import '@fontsource-variable/inter'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { App } from './App'
 import { CarView } from './CarView'
+import { Dashboard } from './Dashboard'
 import './style.css'
+import { WingView } from './WingView'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App view={CarView} />
+    <Dashboard carView={CarView} wingView={WingView} />
   </StrictMode>,
 )

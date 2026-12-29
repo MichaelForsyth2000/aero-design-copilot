@@ -115,7 +115,6 @@ export function App({ view: View }: Props) {
   if (!start || !sizes) {
     return (
       <main className="waiting">
-        <h1>Aero design copilot</h1>
         {problem ? (
           <p role="alert">
             Could not load the cars: {problem}. Start the Python server, then reload this page.
@@ -158,10 +157,6 @@ export function App({ view: View }: Props) {
 
   return (
     <div className="app">
-      <header>
-        <h1>Aero design copilot</h1>
-        <p>Car body, {start.cars.length} simulated designs</p>
-      </header>
       <Sliders
         limits={start.limits}
         sizes={sizes}

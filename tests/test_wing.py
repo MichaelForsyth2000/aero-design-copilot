@@ -1,6 +1,8 @@
 import numpy as np
 import pandas as pd
 import pytest
+import vtk
+from vtk.util.numpy_support import numpy_to_vtk
 
 from aero_copilot import wing as w
 from aero_copilot.wing import HALF_SPAN, Size, Wing
@@ -114,3 +116,18 @@ def test_a_simulation_can_start_from_another(tmp_path):
     assert w.start_from(tmp_path, tmp_path, size, size) == 1.75
     again = np.loadtxt(tmp_path / "solution.csv", delimiter=",", skiprows=1)
     np.testing.assert_allclose(again, flow, atol=1e-9)
+
+
+def test_simulated_pressures_find_their_place_again():
+    wing, size = Wing(twist=(0, -1, -2, -3)), SMALL
+    grid = w.surface_grid(wing, size)
+    order = np.random.default_rng(0).permutation(grid[..., 0].size)
+    points, simulated = vtk.vtkPoints(), vtk.vtkUnstructuredGrid()
+    points.SetData(numpy_to_vtk(grid.reshape(-1, 3)[order], deep=True))
+    simulated.SetPoints(points)
+    pressure = numpy_to_vtk(grid[..., 0].ravel()[order], deep=True)  # as high as it is far back
+    pressure.SetName("Pressure_Coefficient")
+    simulated.GetPointData().AddArray(pressure)
+    np.testing.assert_allclose(w.pressure_on(grid, simulated), grid[..., 0], atol=1e-6)
+    with pytest.raises(ValueError, match="another wing"):
+        w.pressure_on(w.surface_grid(Wing(), size), simulated)

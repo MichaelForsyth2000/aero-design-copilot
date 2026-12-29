@@ -2,11 +2,12 @@ import { Grid, OrbitControls } from '@react-three/drei'
 import { Canvas, useThree } from '@react-three/fiber'
 import { useEffect, useMemo } from 'react'
 import {
-  BufferAttribute, BufferGeometry, Color, Shape, SRGBColorSpace, Vector2, type EventDispatcher, type Vector3,
+  BufferAttribute, BufferGeometry, Color, SRGBColorSpace, type EventDispatcher, type Vector3,
 } from 'three'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Airflow } from './airflow'
 import { AirflowSlice } from './AirflowSlice'
+import { Arrow } from './Arrow'
 import type { Drawing } from './api'
 import { pressureColour } from './pressure'
 
@@ -68,12 +69,6 @@ function Viewpoint({ from, to }: { from: Place; to: Place }) {
   return null
 }
 
-/** A flat arrow on the road in front of the car, pointing the way the air blows. */
-const ARROW = new Shape(
-  [[0, 0.015], [0.12, 0.015], [0.12, 0.045], [0.2, 0], [0.12, -0.045], [0.12, -0.015], [0, -0.015]]
-    .map(([x, y]) => new Vector2(x, y)),
-)
-
 type Props = { prediction: Drawing; air?: Airflow }
 
 export function CarView({ prediction, air }: Props) {
@@ -95,10 +90,9 @@ export function CarView({ prediction, air }: Props) {
           {/* Blue means slow air on the slice, so the car goes plain while that is showing */}
           <CarBody prediction={prediction} plain={air !== undefined} />
           {air && <AirflowSlice air={air} />}
-          <mesh rotation={UPRIGHT} position={[nose - 0.27, 0.002, 0]}>
-            <shapeGeometry args={[ARROW]} />
-            <meshBasicMaterial color="#5c6670" />
-          </mesh>
+          <group rotation={UPRIGHT}>
+            <Arrow position={[nose - 0.27, 0, 0.002]} />
+          </group>
         </group>
         <mesh rotation={UPRIGHT} position={[0, 0.001, 0]} receiveShadow>
           <planeGeometry args={[4, 4]} />
