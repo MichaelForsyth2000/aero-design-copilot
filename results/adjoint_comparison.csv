@@ -1,0 +1,7 @@
+method,start,best_drag,core_minutes,minutes_to_80
+Adjoint method,plain wing,78.91,26.56,19.1
+Adjoint method,other wing 1,78.34,28.36,17.07
+Adjoint method,other wing 2,78.48,36.22,22.99
+AI search,start 1,78.53,58.06,37.16
+AI search,start 2,80.33,58.06,
+AI search,start 3,78.67,58.06,23.22

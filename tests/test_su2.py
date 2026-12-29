@@ -24,6 +24,7 @@ def test_docker_is_used_only_when_su2_is_not_installed(tmp_path, monkeypatch):
     assert line[0] == "docker" and f"{tmp_path.resolve()}:/work" in line
     monkeypatch.setattr(su2.shutil, "which", lambda program: "/usr/bin/SU2_CFD")
     assert su2.command(tmp_path, 6) == ["mpirun", "-n", "6", "SU2_CFD", "run.cfg"]
+    assert su2.command(tmp_path, 1, "SU2_CFD_AD") == ["SU2_CFD_AD", "run.cfg"]
 
 
 def test_history_is_read(tmp_path):
@@ -34,7 +35,7 @@ def test_history_is_read(tmp_path):
 
 def test_a_failed_run_shows_the_end_of_the_log(tmp_path, monkeypatch):
     (tmp_path / "surface_flow.vtu").write_text("left over from an earlier run")
-    monkeypatch.setattr(su2, "command", lambda folder, cores: ["sh", "-c", "echo no such mesh; exit 1"])
+    monkeypatch.setattr(su2, "command", lambda *args: ["sh", "-c", "echo no such mesh; exit 1"])
     with pytest.raises(RuntimeError, match="no such mesh"):
         su2.simulate(tmp_path, {})
 

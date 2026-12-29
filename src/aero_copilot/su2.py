@@ -56,7 +56,9 @@ def write_settings(folder, settings):
 
 def command(folder, cores, program="SU2_CFD"):
     """What to type to run SU2: directly if it is installed, otherwise through Docker."""
-    run = ["mpirun", "-n", str(cores), program, "run.cfg"]
+    run = [program, "run.cfg"]
+    if cores > 1:
+        run = ["mpirun", "-n", str(cores), *run]
     if shutil.which(program):
         return run
     return [
@@ -65,25 +67,36 @@ def command(folder, cores, program="SU2_CFD"):
     ]
 
 
-def simulate(folder, settings, cores=4):
-    """Run one simulation in this folder, which must already hold the mesh. Returns its history."""
+def run(folder, settings, cores, program, result):
+    """Run one of SU2's programs in this folder, which must already hold the mesh."""
     folder = Path(folder)
     write_settings(folder, settings)
     # Old results would look like new ones if this run failed
-    for old in ["history.csv", "surface_flow.vtu"]:
+    for old in ["history.csv", result]:
         (folder / old).unlink(missing_ok=True)
     with open(folder / "log.txt", "w") as log:
-        ended = subprocess.run(command(folder, cores), cwd=folder, stdout=log, stderr=log)
-    if ended.returncode or not (folder / "surface_flow.vtu").exists():
+        ended = subprocess.run(command(folder, cores, program), cwd=folder, stdout=log, stderr=log)
+    if ended.returncode or not (folder / result).exists():
         end = "\n".join((folder / "log.txt").read_text().splitlines()[-15:])
         raise RuntimeError(f"SU2 stopped early. The end of {folder}/log.txt says:\n{end}")
-    return read_history(folder / "history.csv")
+
+
+def simulate(folder, settings, cores=4):
+    """Run one flow simulation in this folder. Returns its history."""
+    run(folder, settings, cores, "SU2_CFD", "surface_flow.vtu")
+    return read_history(Path(folder) / "history.csv")
+
+
+def read_table(path):
+    """One of SU2's tables, without the spaces and quotes it puts round the names of the columns."""
+    table = pd.read_csv(path, skipinitialspace=True)
+    table.columns = table.columns.str.strip().str.strip('"').str.strip()
+    return table
 
 
 def read_history(path):
     """One row per iteration: the leftover error (as a power of ten), lift, drag and bending."""
-    history = pd.read_csv(path, skipinitialspace=True)
-    history.columns = history.columns.str.strip().str.strip('"').str.strip()
+    history = read_table(path)
     names = {"Inner_Iter": "iteration", "rms[Rho]": "leftover", "CL": "lift", "CD": "drag", "CMx": "bending"}
     return history[list(names)].rename(columns=names)
 

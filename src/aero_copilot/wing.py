@@ -278,8 +278,13 @@ def start_from(folder, earlier, old, new):
     kept, _ = number_points(new)
     rows = np.column_stack([np.arange(len(kept)), np.zeros((len(kept), 3)), flow.reshape(-1, 5)[kept]])
     np.savetxt(folder / "solution.csv", rows, "%d" + ", %.12e" * 8, header=lines[0], comments="")
-    about = dict(line.split("=") for line in (Path(earlier) / "flow.meta").read_text().splitlines())
-    return float(about["AOA"])
+    return read_about(earlier)["AOA"]
+
+
+def read_about(folder):
+    """The numbers SU2 saves beside a finished flow, such as the angle of the wing."""
+    lines = (Path(folder) / "flow.meta").read_text().splitlines()
+    return {name: float(value) for name, value in (line.split("=") for line in lines)}
 
 
 class Flight(NamedTuple):
@@ -287,17 +292,9 @@ class Flight(NamedTuple):
     lift_centre: float  # where the lift acts, as a fraction of the way from root to tip
 
 
-def fly(folder, wing, size=Size(), cores=4, start=None, method=None):
-    """Simulate a wing at the lift it has to carry.
-
-    SU2 tilts the wing a little at a time until the lift is right, then settles. That is much
-    quicker from the end of a similar simulation: start is its folder and the size of its mesh.
-    method changes SU2's settings.
-    """
-    folder = Path(folder)
-    folder.mkdir(parents=True, exist_ok=True)
-    save_mesh(folder / "mesh.su2", wing, size)
-    settings = {
+def flight_settings(wing):
+    """SU2's settings for one of our wings, at the lift it has to carry."""
+    return {
         "MESH_FILENAME": "mesh.su2",
         "MACH_NUMBER": SPEED,
         "FIXED_CL_MODE": "YES",
@@ -321,7 +318,20 @@ def fly(folder, wing, size=Size(), cores=4, start=None, method=None):
         "MARKER_PLOTTING": "( wing )",
         "MARKER_FAR": "( far )",
         "MARKER_SYM": "( mirror )",
-    } | (method or {})
+    }
+
+
+def fly(folder, wing, size=Size(), cores=4, start=None, method=None):
+    """Simulate a wing at the lift it has to carry.
+
+    SU2 tilts the wing a little at a time until the lift is right, then settles. That is much
+    quicker from the end of a similar simulation: start is its folder and the size of its mesh.
+    method changes SU2's settings.
+    """
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    save_mesh(folder / "mesh.su2", wing, size)
+    settings = flight_settings(wing) | (method or {})
     for attempt in range(4):
         angle = start_from(folder, *start, size) if start else 2.0  # degrees, only a first guess
         settings |= {"AOA": angle, "RESTART_SOL": "YES" if start else "NO", "ITER": 160 if start else 250}
